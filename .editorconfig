@@ -1,0 +1,5 @@
+# IntelliJ는 기본 지원, VS Code·Eclipse는 EditorConfig 확장/플러그인 설치 시 적용
+root = true
+
+[*]
+charset = utf-8

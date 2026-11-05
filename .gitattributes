@@ -1,0 +1,15 @@
+# 저장소(index)에는 텍스트 파일을 LF로 저장. 작업 폴더의 줄바꿈은 각자의 core.autocrlf 설정을 따름
+* text=auto
+
+# 실행 스크립트는 OS별 줄바꿈 고정 (gradlew는 Linux/macOS용, .bat은 Windows용)
+/gradlew text eol=lf
+*.bat    text eol=crlf
+
+*.java   text diff=java
+
+# 바이너리는 변환하지 않음
+*.jar    binary
+*.jpg    binary
+*.jpeg   binary
+*.png    binary
+*.gif    binary
