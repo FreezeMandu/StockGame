@@ -1,0 +1,329 @@
+//package stockgame.GUI;
+
+package GUIPack;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionListener;
+import java.util.List;
+import java.util.function.IntConsumer;
+
+public class GUI extends JPanel {
+
+    // 화면에서 사용하는 컴포넌트
+    private JComboBox<String> stockSelector;
+    private JLabel selectedNameLabel;
+    private JLabel priceLabel;
+    private JLabel changeLabel;
+    private JLabel holdingLabel;
+    private JLabel averagePriceLabel;
+    private JLabel assetLabel;
+    private JPanel stockListPanel;
+
+    // Graph.java 사용
+    private Graph.Graph graphPanel; //stockgame.Graph.Graph
+
+    // 생성자
+    public GUI(
+            List<String> stockNames,
+            ActionListener stockSelection,
+            IntConsumer buyAction,
+            IntConsumer sellAction
+    ) {
+        setLayout(new BorderLayout(10, 10));
+
+        // 화면 패널 생성
+        createTopPanel(stockNames, stockSelection);
+        createLeftPanel(buyAction, sellAction);
+        createChartPanel();
+        createRightPanel();
+    }
+
+    // 상단 패널
+    private void createTopPanel(
+            List<String> stockNames,
+            ActionListener stockSelection
+    ) {
+        JPanel topPanel = new JPanel(new BorderLayout(10, 10));
+        topPanel.setBorder(
+                BorderFactory.createEmptyBorder(10, 15, 0, 15)
+        );
+
+        JLabel titleLabel = new JLabel("가상 주식 시장");
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 24));
+
+        JPanel selectorPanel =
+                new JPanel(new FlowLayout(FlowLayout.RIGHT));
+
+        JLabel selectorLabel = new JLabel("종목 선택 : ");
+        selectorLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        stockSelector = new JComboBox<>();
+
+        // Main에서 전달받은 종목 이름 추가
+        for (String name : stockNames) {
+            stockSelector.addItem(name);
+        }
+
+        // 종목 선택 이벤트를 Main에 전달
+        stockSelector.addActionListener(stockSelection);
+
+        selectorPanel.add(selectorLabel);
+        selectorPanel.add(stockSelector);
+
+        topPanel.add(titleLabel, BorderLayout.WEST);
+        topPanel.add(selectorPanel, BorderLayout.EAST);
+
+        add(topPanel, BorderLayout.NORTH);
+    }
+
+    // 좌측 패널
+    private void createLeftPanel(
+            IntConsumer buyAction,
+            IntConsumer sellAction
+    ) {
+        JPanel infoPanel = new JPanel();
+
+        infoPanel.setLayout(
+                new BoxLayout(infoPanel, BoxLayout.Y_AXIS)
+        );
+
+        infoPanel.setBorder(
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(Color.LIGHT_GRAY),
+                        BorderFactory.createEmptyBorder(20, 20, 20, 20)
+                )
+        );
+
+        infoPanel.setPreferredSize(new Dimension(250, 0));
+
+        JLabel infoTitle = new JLabel("현재 종목");
+        infoTitle.setFont(new Font("SansSerif", Font.BOLD, 18));
+        infoTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        selectedNameLabel = new JLabel();
+        selectedNameLabel.setFont(new Font("SansSerif", Font.BOLD, 20));
+        selectedNameLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        priceLabel = new JLabel();
+        priceLabel.setFont(new Font("SansSerif", Font.BOLD, 28));
+        priceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        changeLabel = new JLabel();
+        changeLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
+        changeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        holdingLabel = new JLabel();
+        holdingLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        holdingLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        averagePriceLabel = new JLabel();
+        averagePriceLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        averagePriceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        // 매수 및 매도 버튼
+        JPanel tradePanel = new JPanel(
+                new GridLayout(2, 3, 5, 5)
+        );
+
+        tradePanel.setMaximumSize(new Dimension(220, 80));
+        tradePanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JButton buy1 = new JButton("+1");
+        JButton buy10 = new JButton("+10");
+        JButton buy100 = new JButton("+100");
+        JButton sell1 = new JButton("-1");
+        JButton sell10 = new JButton("-10");
+        JButton sell100 = new JButton("-100");
+
+        // 버튼을 누르면 Main의 매수·매도 메서드 실행
+        buy1.addActionListener(e -> buyAction.accept(1));
+        buy10.addActionListener(e -> buyAction.accept(10));
+        buy100.addActionListener(e -> buyAction.accept(100));
+        sell1.addActionListener(e -> sellAction.accept(1));
+        sell10.addActionListener(e -> sellAction.accept(10));
+        sell100.addActionListener(e -> sellAction.accept(100));
+
+        tradePanel.add(buy1);
+        tradePanel.add(buy10);
+        tradePanel.add(buy100);
+        tradePanel.add(sell1);
+        tradePanel.add(sell10);
+        tradePanel.add(sell100);
+
+        // 좌측 패널에 컴포넌트 배치
+        infoPanel.add(infoTitle);
+        infoPanel.add(Box.createVerticalStrut(25));
+
+        infoPanel.add(selectedNameLabel);
+        infoPanel.add(Box.createVerticalStrut(20));
+
+        infoPanel.add(priceLabel);
+        infoPanel.add(Box.createVerticalStrut(15));
+
+        infoPanel.add(changeLabel);
+        infoPanel.add(Box.createVerticalStrut(15));
+
+        infoPanel.add(holdingLabel);
+        infoPanel.add(Box.createVerticalStrut(5));
+
+        infoPanel.add(averagePriceLabel);
+        infoPanel.add(Box.createVerticalStrut(15));
+
+        infoPanel.add(tradePanel);
+
+        // 남은 공간을 채워 자산 정보를 아래쪽에 배치
+        infoPanel.add(Box.createVerticalGlue());
+
+        assetLabel = new JLabel();
+        assetLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
+        assetLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        infoPanel.add(new JSeparator());
+        infoPanel.add(Box.createVerticalStrut(15));
+        infoPanel.add(assetLabel);
+        add(infoPanel, BorderLayout.WEST);
+    }
+
+    // 중앙 그래프 패널
+    private void createChartPanel() {
+        // Graph.java의 객체 생성
+        graphPanel = new Graph.Graph(); // stockgame.Graph.Graph();
+        add(graphPanel, BorderLayout.CENTER);
+    }
+
+    // 우측 패널
+    private void createRightPanel() {
+        stockListPanel = new JPanel();
+        stockListPanel.setLayout(
+                new BoxLayout(stockListPanel, BoxLayout.Y_AXIS)
+        );
+        stockListPanel.setBorder(
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(Color.LIGHT_GRAY),
+                        BorderFactory.createEmptyBorder(15, 15, 15, 15)
+                )
+        );
+        stockListPanel.setPreferredSize(new Dimension(300, 0));
+        add(stockListPanel, BorderLayout.EAST);
+    }
+
+    // 선택 종목 정보 갱신
+    public void updateInformation(
+            String name,
+            double price,
+            double change,
+            int shares,
+            double averagePrice,
+            double money,
+            double totalAsset
+    ) {
+        selectedNameLabel.setText(name);
+
+        priceLabel.setText(
+                String.format("%,.0f 원", price)
+        );
+
+        // 등락률에 따라 색상 변경
+        if (change > 0.0001) {
+            changeLabel.setText(
+                    String.format("▲ +%.2f%%", change)
+            );
+            changeLabel.setForeground(new Color(210, 50, 50));
+        } else if (change < -0.0001) {
+            changeLabel.setText(
+                    String.format("▼ %.2f%%", change)
+            );
+            changeLabel.setForeground(new Color(40, 100, 210));
+        } else {
+            changeLabel.setText("－ 0.00%");
+            changeLabel.setForeground(Color.GRAY);
+        }
+
+        holdingLabel.setText("보유 수량 : " + shares + "주");
+        averagePriceLabel.setText(
+                "1주 평균 : " + String.format("%,.0f원", averagePrice)
+        );
+        assetLabel.setText(
+                "<html>보유 현금 : "
+                        + String.format("%,.0f", money) + "원"
+                        + "<br><br>총 재산 : "
+                        + String.format("%,.0f", totalAsset) + "원</html>"
+        );
+    }
+
+    // 전체 종목 목록 갱신
+    public void updateStockList(List<StockView> stocks) {
+        stockListPanel.removeAll();
+
+        JLabel title = new JLabel("전체 종목");
+        title.setFont(new Font("SansSerif", Font.BOLD, 18));
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        stockListPanel.add(title);
+        stockListPanel.add(Box.createVerticalStrut(15));
+
+        for (StockView stock : stocks) {
+            JPanel row = new JPanel(new BorderLayout(8, 0));
+
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
+
+            JLabel nameLabel = new JLabel(stock.name);
+            JLabel priceLabel = new JLabel(
+                    String.format("%,.0f원", stock.price)
+            );
+            JLabel rateLabel = new JLabel(
+                    String.format("%+.2f%%", stock.changeRate)
+            );
+            nameLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+            priceLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
+            rateLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+
+            if (stock.changeRate > 0.0001) {
+                rateLabel.setForeground(new Color(210, 50, 50));
+            } else if (stock.changeRate < -0.0001) {
+                rateLabel.setForeground(new Color(40, 100, 210));
+            } else {
+                rateLabel.setForeground(Color.GRAY);
+            }
+            row.add(nameLabel, BorderLayout.WEST);
+            row.add(priceLabel, BorderLayout.CENTER);
+            row.add(rateLabel, BorderLayout.EAST);
+            stockListPanel.add(row);
+            stockListPanel.add(Box.createVerticalStrut(8));
+        }
+        stockListPanel.revalidate();
+        stockListPanel.repaint();
+    }
+
+    // 그래프 데이터 전달
+    public void updateGraph(
+            String name,
+            double price,
+            List<Double> history
+    ) {
+        graphPanel.setData(name, price, history);
+    }
+
+    // 현재 선택된 종목 번호 반환
+    public int getSelectedStockIndex() {
+        return stockSelector.getSelectedIndex();
+    }
+
+    // 전체 종목 목록에 전달할 데이터 클래스
+    public static class StockView {
+        String name;
+        double price;
+        double changeRate;
+        public StockView(
+                String name,
+                double price,
+                double changeRate
+        ) {
+            this.name = name;
+            this.price = price;
+            this.changeRate = changeRate;
+        }
+    }
+}
