@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Random;
 
 import GUIPack.GUI;
+import GUIPack.StartScreen;
 import News.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,6 +21,16 @@ public class Main extends JFrame {
     private final Random random = new Random();
     private Stock selectedStock;
     private Map<String, Double> pendingNewsChanges = new HashMap<>();
+
+    // 주식 시장 타이머
+    private Timer marketTimer;
+
+    // 게임 시작 여부
+    private boolean gameStarted = false;
+    // 시작 화면
+    private StartScreen startScreen;
+    // 뉴스 시스템 중복 실행 방지
+    private boolean newsStarted = false;
 
     // 초기 자금
     private double money = 10000000;
@@ -38,7 +49,7 @@ public class Main extends JFrame {
             }
         }
     }
-
+    
     // 생성자
     public Main() {
 
@@ -59,30 +70,145 @@ public class Main extends JFrame {
         for (Stock stock : stocks) {
             stockNames.add(stock.name);
         }
+        
 
-        // GUI 객체 생성
-        // 이벤트가 발생하면 Main의 메서드가 실행되도록 연결
-        gui = new GUI(
-                stockNames,
-                this::changeSelectedStock,
-                this::buyStock,
-                this::sellStock
-        );
+        // 거래 화면 생성
+    gui = new GUI(
+            stockNames,
+            this::changeSelectedStock,
+            this::buyStock,
+            this::sellStock
+    );
 
-        // GUI를 메인 화면으로 설정
-        setContentPane(gui);
+    // 시작 화면 생성
+    startScreen = new StartScreen(this::startGame);
+
+    // 처음에는 시작 화면 표시
+    setContentPane(startScreen);
+
+    // ESC 키 입력 설정
+    getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+            KeyStroke.getKeyStroke("ESCAPE"),
+            "pauseMenu"
+    );
+
+    getRootPane().getActionMap().put("pauseMenu",
+            new AbstractAction() {
+                public void actionPerformed(ActionEvent e) {
+                    openPauseMenu();
+                }
+            }
+    );
+
+    setVisible(true);
 
         // 처음 화면 정보 표시
+        refreshScreen();   
+        
+    }
+
+    private void startGame() {
+
+        if (gameStarted) {
+            return;
+        }
+
+        gameStarted = true;
+
+        // 거래 화면 표시
+        setContentPane(gui);
+        revalidate();
+        repaint();
+
+        // 화면 정보 갱신
         refreshScreen();
 
-        // 일정 시간마다 주가 갱신
-        Timer timer = new Timer(
-                UPDATE_INTERVAL,
-                this::updateMarket
-        );
+        // 주식 시장 타이머 생성
+        if (marketTimer == null) {
+            marketTimer = new Timer(
+                    UPDATE_INTERVAL,
+                    this::updateMarket
+            );
 
-        timer.setInitialDelay(2000);
-        timer.start();
+            marketTimer.setInitialDelay(2000);
+        }
+
+        marketTimer.start();
+
+        // 뉴스 시스템은 한 번만 실행
+        if (!newsStarted) {
+            newsStarted = true;
+
+            Thread newsThread = new Thread(() -> {
+                try {
+                    NewsDemo.main_news(
+                            new String[]{"--popup"},
+                            change -> SwingUtilities.invokeLater(
+                                    () -> applyNewsChange(change)
+                            )
+                    );
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+
+            newsThread.start();
+        }
+    }
+
+    // 일시정지 메뉴 열기
+    private void openPauseMenu() {
+
+        // 게임 중이 아닐 때는 실행하지 않음
+        if (!gameStarted) {
+            return;
+        }
+
+        // 게임 정지
+        gameStarted = false;
+
+        if (marketTimer != null) {
+            marketTimer.stop();
+        }
+
+        // GUI에 일시정지 메뉴 표시 요청
+        gui.showPauseMenu(
+                this,
+                this::resumeGame,
+                this::showMenu
+        );
+    }
+
+    // 게임 재개
+    private void resumeGame() {
+
+        gameStarted = true;
+
+        // 거래 화면으로 복귀
+        setContentPane(gui);
+        revalidate();
+        repaint();
+
+        // 주식 시장 재개
+        if (marketTimer != null) {
+            marketTimer.start();
+        }
+    }
+
+    // 메인 메뉴로 이동
+    private void showMenu() {
+
+        gameStarted = false;
+
+        // 주식 시장 정지
+        if (marketTimer != null) {
+            marketTimer.stop();
+        }
+
+        // 시작 화면 표시
+        setContentPane(startScreen);
+        revalidate();
+        repaint();
     }
 
     // 주식 종목 생성
@@ -278,25 +404,14 @@ public class Main extends JFrame {
 
     // 프로그램 실행
     public static void main(String[] args) {
-        // 주식 프로그램 실행
-        SwingUtilities.invokeLater(() -> {
-            Main app = new Main();
-            app.setVisible(true);
-            // 뉴스 실행
-            Thread newsThread = new Thread(() -> {
-                try {
-                    NewsDemo.main_news(
-                            new String[]{"--popup"},
-                            change -> SwingUtilities.invokeLater(
-                                    () -> app.applyNewsChange(change)
-                            )
-                    );
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            });
-            newsThread.start();
-        });
+
+    SwingUtilities.invokeLater(() -> {
+
+        Main app = new Main();
+
+        app.setVisible(true);
+
+    });
     }
 }
 
