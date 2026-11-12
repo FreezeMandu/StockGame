@@ -4,6 +4,7 @@ package GUIPack;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.List;
 import java.util.function.IntConsumer;
@@ -11,7 +12,6 @@ import java.util.function.IntConsumer;
 public class GUI extends JPanel {
 
     // 화면에서 사용하는 컴포넌트
-    private JComboBox<String> stockSelector;
     private JLabel selectedNameLabel;
     private JLabel priceLabel;
     private JLabel changeLabel;
@@ -19,6 +19,8 @@ public class GUI extends JPanel {
     private JLabel averagePriceLabel;
     private JLabel assetLabel;
     private JPanel stockListPanel;
+    private int selectedIndex = 0;
+    private ActionListener stockSelection;    
 
     // Graph.java 사용
     private Graph.Graph graphPanel; //stockgame.Graph.Graph
@@ -30,6 +32,7 @@ public class GUI extends JPanel {
             IntConsumer buyAction,
             IntConsumer sellAction
     ) {
+        this.stockSelection = stockSelection;
         setLayout(new BorderLayout(10, 10));
 
         // 화면 패널 생성
@@ -52,27 +55,7 @@ public class GUI extends JPanel {
         JLabel titleLabel = new JLabel("가상 주식 시장");
         titleLabel.setFont(new Font("SansSerif", Font.BOLD, 24));
 
-        JPanel selectorPanel =
-                new JPanel(new FlowLayout(FlowLayout.RIGHT));
-
-        JLabel selectorLabel = new JLabel("종목 선택 : ");
-        selectorLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
-
-        stockSelector = new JComboBox<>();
-
-        // Main에서 전달받은 종목 이름 추가
-        for (String name : stockNames) {
-            stockSelector.addItem(name);
-        }
-
-        // 종목 선택 이벤트를 Main에 전달
-        stockSelector.addActionListener(stockSelection);
-
-        selectorPanel.add(selectorLabel);
-        selectorPanel.add(stockSelector);
-
         topPanel.add(titleLabel, BorderLayout.WEST);
-        topPanel.add(selectorPanel, BorderLayout.EAST);
 
         add(topPanel, BorderLayout.NORTH);
     }
@@ -263,11 +246,16 @@ public class GUI extends JPanel {
         stockListPanel.add(title);
         stockListPanel.add(Box.createVerticalStrut(15));
 
-        for (StockView stock : stocks) {
+        for (int i = 0; i < stocks.size(); i++) {
+            final int index = i;
+            StockView stock = stocks.get(i);
+
             JPanel row = new JPanel(new BorderLayout(8, 0));
 
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
+            row.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+            row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
             JLabel nameLabel = new JLabel(stock.name);
             JLabel priceLabel = new JLabel(
@@ -287,6 +275,28 @@ public class GUI extends JPanel {
             } else {
                 rateLabel.setForeground(Color.GRAY);
             }
+            if (index == selectedIndex) {
+                row.setOpaque(true);
+                row.setBackground(new Color(225, 235, 250));
+            } else {
+                row.setOpaque(false);
+            }
+ 
+            // [수정] 행을 누르면 해당 종목 선택
+            // 목록이 주기적으로 새로 만들어지므로 mouseClicked 대신 mousePressed 사용
+            row.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mousePressed(java.awt.event.MouseEvent e) {
+                    selectedIndex = index;
+                    // 기존 콤보박스 선택 이벤트와 같은 방식으로 Main에 전달
+                    stockSelection.actionPerformed(
+                            new ActionEvent(GUI.this,
+                                    ActionEvent.ACTION_PERFORMED,
+                                    "stockSelected")
+                    );
+                }
+            });
+
             row.add(nameLabel, BorderLayout.WEST);
             row.add(priceLabel, BorderLayout.CENTER);
             row.add(rateLabel, BorderLayout.EAST);
@@ -308,7 +318,74 @@ public class GUI extends JPanel {
 
     // 현재 선택된 종목 번호 반환
     public int getSelectedStockIndex() {
-        return stockSelector.getSelectedIndex();
+        return selectedIndex;
+    }
+    // 일시정지 메뉴 표시
+    public void showPauseMenu(
+            java.awt.Window owner,
+            Runnable resumeAction,  
+            Runnable menuAction
+    ) {
+        JDialog dialog = new JDialog(
+                owner,
+                "게임 일시정지",
+                java.awt.Dialog.ModalityType.APPLICATION_MODAL
+        );
+
+        dialog.setSize(350, 280);
+        dialog.setLocationRelativeTo(owner);
+        dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
+
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBorder(
+                BorderFactory.createEmptyBorder(30, 35, 30, 35)
+        );
+
+        JLabel title = new JLabel("PAUSE MENU");
+        title.setFont(title.getFont().deriveFont(
+                java.awt.Font.BOLD, 28f
+        ));
+        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JButton resumeButton = new JButton("계속하기");
+        JButton menuButton = new JButton("메인 메뉴로 나가기");
+
+        resumeButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        menuButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        resumeButton.setMaximumSize(new Dimension(240, 40));
+        menuButton.setMaximumSize(new Dimension(240, 40));
+
+        // 계속하기
+        resumeButton.addActionListener(e -> {
+            dialog.dispose();
+            resumeAction.run();
+        });
+
+        // 메인 메뉴로 이동
+        menuButton.addActionListener(e -> {
+            dialog.dispose();
+            menuAction.run();
+        });
+
+        // 창 닫기 버튼을 눌러도 게임 재개
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                dialog.dispose();
+                resumeAction.run();
+            }
+        });
+
+        panel.add(title);
+        panel.add(Box.createVerticalStrut(35));
+        panel.add(resumeButton);
+        panel.add(Box.createVerticalStrut(15));
+        panel.add(menuButton);
+
+        dialog.setContentPane(panel);
+        dialog.setVisible(true);
     }
 
     // 전체 종목 목록에 전달할 데이터 클래스
