@@ -11,6 +11,11 @@ import GUIPack.StartScreen;
 import News.*;
 import java.util.HashMap;
 import java.util.Map;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 
 public class Main extends JFrame {
     private static final int UPDATE_INTERVAL = 2000;
@@ -32,8 +37,10 @@ public class Main extends JFrame {
     // 뉴스 시스템 중복 실행 방지
     private boolean newsStarted = false;
 
-    // 초기 자금
-    private double money = 10000000;
+    //초기 자금
+    private double startMoney = loadStartMoney();
+    // 플레이 세션 내 자금
+    private double money = startMoney;
     // 뉴스 변동률과 지속 시간
     private double newsChange = 0;
     private long newsEndTime = 0;
@@ -50,6 +57,25 @@ public class Main extends JFrame {
         }
     }
     
+    // DB 파일 경로: 프로젝트 루트(작업 디렉터리) 기준 상대경로. news/와 같은 방식
+    static String dbUrl(String fileName) {
+        return "jdbc:sqlite:src/main/java/DB/" + fileName;
+    }
+
+    // DB 로딩
+    private static double loadStartMoney() {
+        try (Connection conn = DriverManager.getConnection(dbUrl("game.db"));
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT start_money FROM player WHERE id = 1")) {
+            if (rs.next()) {
+                return rs.getDouble("start_money");
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return 10000000; // DB를 읽지 못하면 기본값 사용
+    }
+
     // 생성자
     public Main() {
 
