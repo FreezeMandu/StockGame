@@ -3,7 +3,7 @@ package Store;
 
 //메인으로 import
 //DB 버프목록과 일치하는 메소드가 있을 경우 DB에 있는 특정 계수를 증감
-//DB 알고리즘: 버프는 DB에 고유번호(=인덱스) 로 저장됨. DB에 구분자로 저장함. sqlite는 1부터 시작
+//DB 알고리즘: 버프는 DB에 고유번호(=인덱스) 로 저장됨. sqlite는 1부터 시작
 //버프 선택 알고리즘: 버프 테이블을 확보하여 Runnable[] 실행
 //게임 시작시 다시 실행하여 계수 초기화
 
@@ -16,30 +16,49 @@ public class Buff {
     float graphUp = 1.0f; // 그래프 변동 계수
     float graphDown = 1.0f; // 그래프 변동 계수
     float startCrd = 1.0f; // 시작 자금 계수
-    float endCrd = 1.0f; // 엔딩 수익 계수
+    float endCrd = 1.0f; // 엔딩 자금 계수
 
     public Runnable[] bufflist;
 
     public Buff() { //인스턴스 생성이 안된 상태라 생성자 꼼수
         bufflist = new Runnable[] {
-                this::C500,
+                this::C5000k,
                 this::lucky,
-                this::riskUp
+                this::riskUp,
+                this::elect,
+                this::HRHR,
+                this::lowDefence
         };
     }
 
-    void C500() { //시작 자산 +500
-        int i = 1; //이후에 DB로 들어감
-        startCrd += 500;
+    void C5000k() { //기초 자금, 시작 자금 +5,000,000
+        //index = 0
+        startCrd += 500000;
     }
 
-    void lucky() { //최종 자산 *1.2
-        int i = 2;
-        endCrd *= 1.2f;
+    void lucky() { //행운아, 최종 자금 +0.7
+        //index = 1
+        endCrd += 0.7f;
     }
 
-    void riskUp() { //그래프 하강률 +0.2
-        int i = 3;
-        graphDown += 0.2f;
+    void riskUp() { //리스크 상승, 그래프 하강 +0.2
+        //index = 2
+        graphDown += 0.3f;
+    }
+
+    void elect() { //전자 호황, 특정 종목 그래프 상승 +0.5
+        //index = 3
+        //기업 id 생성 요청
+    }
+
+    void HRHR() { //High Risk, High Return. 그래프 상승/하강 0.5배 증가
+        //index = 4
+        graphUp += 0.5f;
+        graphDown += 0.5f;
+    }
+
+    void lowDefence() { //저점 방어, 그래프 하강 -0.5
+        //index = 5
+        graphDown -= 0.4f;
     }
 }
