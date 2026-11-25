@@ -12,7 +12,7 @@ import java.util.List;
 
 public class StoreLoad {
     // DB 경로: 프로젝트 루트(작업 디렉터리) 기준 상대경로. Main.dbUrl과 같은 위치
-    static final String DB_URL = "jdbc:sqlite:src/main/java/DB/game.db";
+    //static final String DB_URL = "jdbc:sqlite:src/main/java/DB/game.db";
 
     Buff buff = new Buff();
 
@@ -28,14 +28,14 @@ public class StoreLoad {
         int[] num = loadActiveBuffs();
 
         for (int id : num) {
-            buff.bufflist[id - 1].run(); //버프 메서드 순서대로 실행하여 계수 변경. DB id는 1부터 시작
+            buff.bufflist[id - 1].run(); //DB id는 1부터 시작. 활성화된 ID와 메소드 배열 인덱스를 매칭시켜 원하는 메소드만 실행
         }
     }
 
     // DB buff 테이블에서 활성화(active = 1)된 버프 id 목록을 읽어 반환. 실패하면 빈 배열
     public int[] loadActiveBuffs() {
         List<Integer> ids = new ArrayList<>();
-        try (Connection conn = DriverManager.getConnection(DB_URL);
+        try (Connection conn = DriverManager.getConnection(DBurl.DB_URL);
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT id FROM buff WHERE active = 1 ORDER BY id")) {
             while (rs.next()) {
@@ -45,7 +45,7 @@ public class StoreLoad {
                 }
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            System.err.println("[버프 테이블 로딩 오류] : " + e.getMessage());
         }
         return ids.stream().mapToInt(Integer::intValue).toArray();
     }
