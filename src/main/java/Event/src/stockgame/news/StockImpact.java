@@ -1,4 +1,4 @@
-package stockgame.news;
+package Event.src.stockgame.news;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;

@@ -1,4 +1,4 @@
-package stockgame.news;
+package Event.src.stockgame.news;
 
 import java.io.IOException;
 import java.io.InputStream;

@@ -1,4 +1,4 @@
-package stockgame.news;
+package Event.src.stockgame.news;
 
 //UI없이 뉴스 띄우기. 나중에 완성되면 삭제할것.
 public final class ConsoleNewsPresenter implements NewsPresenter {

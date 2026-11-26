@@ -1,4 +1,4 @@
-package stockgame.news;
+package Event.src.stockgame.news;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;

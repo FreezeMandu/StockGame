@@ -1,4 +1,4 @@
-package stockgame.news;
+package Event.src.stockgame.news;
 
 import java.nio.file.Paths;
 import java.util.List;

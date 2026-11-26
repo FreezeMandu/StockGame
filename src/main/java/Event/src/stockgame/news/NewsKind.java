@@ -1,4 +1,4 @@
-package stockgame.news;
+package Event.src.stockgame.news;
 
 // 뉴스 종류
 public enum NewsKind {

@@ -23,7 +23,7 @@ public class GUI extends JPanel {
     private ActionListener stockSelection;    
 
     // Graph.java 사용
-    private Graph.Graph graphPanel; //stockgame.Graph.Graph
+    private Graph.Graph graphPanel;
 
     // 생성자
     public GUI(
@@ -282,13 +282,12 @@ public class GUI extends JPanel {
                 row.setOpaque(false);
             }
  
-            // [수정] 행을 누르면 해당 종목 선택
-            // 목록이 주기적으로 새로 만들어지므로 mouseClicked 대신 mousePressed 사용
+            // 행을 누르면 해당 종목 선택
             row.addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override
                 public void mousePressed(java.awt.event.MouseEvent e) {
                     selectedIndex = index;
-                    // 기존 콤보박스 선택 이벤트와 같은 방식으로 Main에 전달
+                    
                     stockSelection.actionPerformed(
                             new ActionEvent(GUI.this,
                                     ActionEvent.ACTION_PERFORMED,
@@ -320,6 +319,7 @@ public class GUI extends JPanel {
     public int getSelectedStockIndex() {
         return selectedIndex;
     }
+
     // 일시정지 메뉴 표시
     public void showPauseMenu(
             java.awt.Window owner,

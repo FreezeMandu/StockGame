@@ -1,5 +1,4 @@
-package stockgame.news;
-
+package Event.src.stockgame.news;
 import java.nio.file.Path;
 
 // 뉴스 띄우기. 이미지랑 기사, 제목 등등
