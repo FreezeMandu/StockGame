@@ -16,6 +16,7 @@ public class StoreLoad {
 
     Buff buff = new Buff();
 
+    //버프 초기화/불러오기
     public void buffLoad() {
         buff.graphMax = 1.0f; //계수 초기화
         buff.graphMin = 1.0f;
@@ -27,6 +28,7 @@ public class StoreLoad {
         //DB, 현재 활성화된 버프 테이블 가져오기
         int[] num = loadActiveBuffs();
 
+        //id-이름 매칭은 Buff.java에서 확인
         for (int id : num) {
             buff.bufflist[id - 1].run(); //DB id는 1부터 시작. 활성화된 ID와 메소드 배열 인덱스를 매칭시켜 원하는 메소드만 실행
         }

@@ -10,13 +10,14 @@ public final class PriceChange {
     private final StockImpact impact;   // 변동률 쳌,
     private final long timestampMillis; // 전달되는 시간 확인
 
-    public PriceChange(NewsArticle article, long timestampMillis) {
-        if (!article.hasImpact()) {
+    // impact 는 아이템 효과까지 반영된 변동률
+    public PriceChange(NewsArticle article, StockImpact impact, long timestampMillis) {
+        if (impact == null) {
             throw new IllegalArgumentException("수치가 없는 뉴스입니다: " + article);
         }
         this.eventId = article.getEventId();
         this.kind = article.getKind();
-        this.impact = article.getImpact();
+        this.impact = impact;
         this.timestampMillis = timestampMillis;
     }
 
