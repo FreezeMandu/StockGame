@@ -11,11 +11,15 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.WindowConstants;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Font;
 import java.awt.Image;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 
@@ -25,7 +29,6 @@ public final class SwingNewsPopup implements NewsPresenter {
     private static final int MAX_IMAGE_HEIGHT = 270; // 이미지 크기 조절
 
     private final Window owner; // 팝업 기준 창. 없으면 NULL 반환
-    private int cascade = 0;    // 이미 팝업이 있으면 살짝 옆으로 옮겨서 안겹치게 함.
 
     public SwingNewsPopup() { this(null); }
 
@@ -33,18 +36,23 @@ public final class SwingNewsPopup implements NewsPresenter {
 
     // Swing 화면은 Swing 스레드에서만 만들수 있으니까 invokelater로 넘김.
     @Override
-    public void present(final NewsArticle article) {
-        SwingUtilities.invokeLater(new Runnable() {
-            @Override
-            public void run() { show(article); }
+    public void present(final NewsArticle article, final long autoCloseMillis, final Runnable onClosed) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                show(article, autoCloseMillis, onClosed);
+            } catch (RuntimeException e) {
+                onClosed.run(); // 창을 못 띄웠어도 뉴스 진행은 멈추지 않게 함
+                throw e;
+            }
         });
     }
 
     // 팝업 창 만들어서 띄우기
-    private void show(NewsArticle a) {
+    private void show(NewsArticle a, long autoCloseMillis, Runnable onClosed) {
         String windowTitle = a.getKind() == NewsKind.FOLLOW_UP_GOOD || a.getKind() == NewsKind.FOLLOW_UP_BAD
                 ? "후속 보도" : "속보";
         final JDialog dialog = new JDialog(owner, windowTitle, Dialog.ModalityType.MODELESS);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE); // 창 X 버튼도 확인 버튼처럼 닫힘으로 처리
 
         JPanel content = new JPanel(new BorderLayout(8, 8));
         content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -84,9 +92,22 @@ public final class SwingNewsPopup implements NewsPresenter {
         dialog.setContentPane(content);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
-        int offset = (cascade++ % 5) * 28;
-        dialog.setLocation(dialog.getX() + offset, dialog.getY() + offset);
+
+        // 일정 시간 동안 안 닫으면 자동으로 닫음
+        final Timer autoClose = new Timer((int) Math.min(autoCloseMillis, Integer.MAX_VALUE), e -> dialog.dispose());
+        autoClose.setRepeats(false);
+
+        // 어떤 방식으로 닫히든(확인 버튼, 창 X 버튼, 자동 닫힘) 여기로 옴. 타이머 멈추고 닫혔다고 알림.
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                autoClose.stop();
+                onClosed.run();
+            }
+        });
+
         dialog.setVisible(true);
+        autoClose.start();
     }
 
     // 이미지 크기에 맞게 줄이는 용도. 못줄이면 NULL 반환함.
