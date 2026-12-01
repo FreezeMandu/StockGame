@@ -1,13 +1,15 @@
 //package stockgame;
 
 import javax.swing.*;
+
 import java.awt.event.ActionEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import GUIPack.GUI;
-import GUIPack.StartScreen;
+import Item.*;
+import Event.*;
+import GUIPack.*;
 import News.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,7 +27,6 @@ public class Main extends JFrame {
     private final List<Stock> stocks = new ArrayList<>();
     private final Random random = new Random();
     private Stock selectedStock;
-    private Map<String, Double> pendingNewsChanges = new HashMap<>();
 
     // 주식 시장 타이머
     private Timer marketTimer;
@@ -34,17 +35,39 @@ public class Main extends JFrame {
     private boolean gameStarted = false;
     // 시작 화면
     private StartScreen startScreen;
+    // 오프닝 화면
+    private Opening openingScreen;
+    // 엔딩 화면
+    private Ending endingScreen;
+    // 게임오버 화면
+    private Gameover overScreen;
     // 뉴스 시스템 중복 실행 방지
     private boolean newsStarted = false;
+    // 뉴스 시스템 객체
+    private NewsService newsService;
+    // 아이템 관리 객체
+    private ItemManager items;
 
     //초기 자금
     private double startMoney = loadStartMoney();
     // 플레이 세션 내 자금
     private double money = startMoney;
-    // 뉴스 변동률과 지속 시간
-    private double newsChange = 0;
-    private long newsEndTime = 0;
-
+    // 승진 목표 금액
+    private double targetMoney = startMoney * 2;
+    // 게임오버 조건 금액
+    private double overMoney = startMoney * 0.25;
+    // 목표 금액 복사본
+    private double copyStart = startMoney;
+    private double copyTarget = targetMoney;
+    private double copyOver = overMoney;
+    // 직급
+    private int rank = 0;
+    private String[] rankNames = { "사원", "대리", "과장", "차장", "부장" };
+    // 승진 시스템 객체
+    private Promotion promotion;
+    
+    // 오프닝 여부
+    private boolean open = false;
     // GUI 화면 객체
     private GUI gui;
 
@@ -73,7 +96,7 @@ public class Main extends JFrame {
         } catch (SQLException e) {
             e.printStackTrace();
         }
-        return 10000000; // DB를 읽지 못하면 기본값 사용
+        return 1000000; // DB를 읽지 못하면 기본값 사용
     }
 
     // 생성자
@@ -96,7 +119,6 @@ public class Main extends JFrame {
         for (Stock stock : stocks) {
             stockNames.add(stock.name);
         }
-        
 
         // 거래 화면 생성
     gui = new GUI(
@@ -132,9 +154,142 @@ public class Main extends JFrame {
         refreshScreen();   
         
     }
+    
+    // 승진 조건 확인
+    private void checkPromotion() {
+        // 목표금액 달성 시
+        if (money >= copyTarget) {
+            // 더 이상 직급이 없다면 엔딩
+            if (rank >= rankNames.length - 1) {
+            	endingScreen = new Ending();
+                setContentPane(endingScreen);
+            }
+            // 직급 상승
+            rank++;
+            // 승진한 직급 이름을 미리 저장
+            String newRank = rankNames[rank];
+            // 시작 금액을 2배로 증가
+            copyStart *= 2;
+            // 다음 목표 금액을 2배로 증가
+            copyTarget *= 2;
+            // 게임 오버 금액을 2배로 증가
+            copyOver *= 2;
+            // 최근 주식기록 삭제
+            for (Stock stock : stocks) { 
+            	stock.ownedShares = 0;
+            	stock.averageBuyPrice = 0;
+            	stock.priceHistory.clear(); 
+            	stock.priceHistory.add(stock.price);
+            }
+            // 현금을 새로운 시작 금액으로 초기화
+            money = copyStart;
+            // 화면 갱신
+            refreshScreen();
+            // 일시정지
+            gameStarted = false;
+            if (marketTimer != null) {
+                marketTimer.stop();
+            }
+            // 승진 창 표시
+            promotion = new Promotion(this::resumeGame, newRank);
+            setContentPane(promotion);
+        }
+    }
+    
+    // 게임오버 조건 확인
+    private void checkGameover() {
+        // 목표금액 달성 시
+        if (calculateTotalAsset() <= copyOver) {
+        	// 일시정지
+            gameStarted = false;
+            if (marketTimer != null) {
+                marketTimer.stop();
+            }
+            // 직급 초기화
+            rank = 0;
+            open = false;
+            // 시작 자금 초기화
+            copyStart = startMoney;
+            // 목표 금액 초기화
+            copyTarget = targetMoney;
+            // 게임오버 금액 초기화
+            copyOver = overMoney;
+            // 최근 주식기록 삭제
+            for (Stock stock : stocks) { 
+            	stock.ownedShares = 0;
+            	stock.averageBuyPrice = 0;
+            	stock.priceHistory.clear(); 
+            	stock.priceHistory.add(stock.price);
+            }
+            // 현금을 시작 금액으로 초기화
+            money = startMoney;
+            // 화면 갱신
+            refreshScreen();
+            // 게임오버 표시
+            overScreen = new Gameover(this::showMenu);
+            setContentPane(overScreen);
+        }
+    }
+    
+ // 뉴스 시스템 실행
+    private void startNewsSystem() {
+        // 뉴스 폴더 경로 및 시간 설정
+        NewsConfig config = new NewsConfig()
+                .newsDirectory(java.nio.file.Paths.get("news"))
+                .initialDelaySeconds(10) // 초기 지연
+                .intervalSeconds(30) // 간격
+                .followUpDelaySeconds(10) // 팔로우업 지연
+                .autoCloseSeconds(10); // 자동 닫힘
 
+        try {
+            // 뉴스 데이터 불러오기
+            List<NewsEvent> events =
+                    NewsRepository.load(config.getNewsDirectory());
+            System.out.println("뉴스 " + events.size() + "건 로드 완료");
+
+            // 아이템 관리 객체 생성
+            items = new ItemManager();
+
+            items.register(new four_leaf_clover());
+            items.register(new ice_americano());
+
+            // 기존 NewsDemo와 동일하게 두 아이템 보유 처리
+            items.setOwned("four_leaf_clover", true);
+            items.setOwned("ice_americano", true);
+
+            // 뉴스 서비스 생성
+            newsService = new NewsService(
+                    config,
+                    events,
+                    new SwingNewsPopup(),
+                    items
+            );
+
+            // 뉴스 변동률을 Main으로 전달
+            newsService.addPriceChangeListener(change -> {
+                SwingUtilities.invokeLater(() -> {
+                    applyNewsChange(change);
+                });
+
+            });
+            // 뉴스 시스템 시작
+            newsService.start();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+    
     private void startGame() {
-
+    	// 처음 딱 한 번만 오프닝 화면으로 전환
+        if (open == false) {
+            open = true;
+            openingScreen = new Opening(this::startGame);
+            setContentPane(openingScreen);
+            revalidate();
+            repaint();
+            return;
+        }
         if (gameStarted) {
             return;
         }
@@ -151,34 +306,22 @@ public class Main extends JFrame {
 
         // 주식 시장 타이머 생성
         if (marketTimer == null) {
-            marketTimer = new Timer(
-                    UPDATE_INTERVAL,
-                    this::updateMarket
-            );
-
+            marketTimer = new Timer(UPDATE_INTERVAL, e -> {
+                // 주가 갱신
+                updateMarket(e);
+                // 승진 조건 확인
+                checkPromotion();
+                // 게임오버 확인
+                checkGameover();
+            });
             marketTimer.setInitialDelay(2000);
         }
-
         marketTimer.start();
 
-        // 뉴스 시스템은 한 번만 실행
+     // 뉴스 시스템은 한 번만 실행
         if (!newsStarted) {
             newsStarted = true;
-
-            Thread newsThread = new Thread(() -> {
-                try {
-                    NewsDemo.main_news(
-                            new String[]{"--popup"},
-                            change -> SwingUtilities.invokeLater(
-                                    () -> applyNewsChange(change)
-                            )
-                    );
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            });
-
-            newsThread.start();
+            startNewsSystem();
         }
     }
 
@@ -271,16 +414,17 @@ public class Main extends JFrame {
     // 전체 주가 변동
     private void updateStocks() {
         for (Stock stock : stocks) {
-            // -2% ~ +2% 랜덤 변동률
-            double changeRate = (random.nextDouble() * 4) - 2;
-            // 뉴스 효과가 아직 지속 중인지 확인
-            double newsChange = 0;
-            if (System.currentTimeMillis() < stock.newsEndTime) {
-                newsChange = stock.newsChange;
-            }
-            double totalChange = changeRate + newsChange;
-            // 주가 변동
-            stock.price *= (1 + totalChange / 100.0);
+        	// -2% ~ +2% 랜덤 변동률
+        	double changeRate = (random.nextDouble() * 4) - 2;
+        	// 뉴스 효과가 아직 지속 중인지 확인
+        	double newsChange = 0;
+        	if (System.currentTimeMillis() < stock.newsEndTime) {
+        	    newsChange = stock.newsChange;
+        	}
+        	newsChange = (random.nextDouble() * newsChange);
+        	double totalChange = changeRate + newsChange;
+        	// 주가 변동
+        	stock.price *= (1 + totalChange / 100.0);
 
             // 주가가 100원 아래로 내려가지 않도록 제한
             stock.price = Math.max(100, Math.round(stock.price));
@@ -309,6 +453,7 @@ public class Main extends JFrame {
         // 선택 종목 정보 전달
         gui.updateInformation(
                 selectedStock.name,
+                rankNames[rank],
                 selectedStock.price,
                 selectedStock.changeRate,
                 selectedStock.ownedShares,
@@ -316,6 +461,8 @@ public class Main extends JFrame {
                 money,
                 calculateTotalAsset()
         );
+        // 승진 목표 금액
+        gui.updatePromotionTarget(copyTarget);
 
         // 전체 종목 목록에 전달할 데이터 생성
         List<GUI.StockView> stockViews = new ArrayList<>();
@@ -391,6 +538,10 @@ public class Main extends JFrame {
         if (selectedStock.ownedShares == 0) {
             selectedStock.averageBuyPrice = 0;
         }
+        // 승진 조건 확인
+        checkPromotion();
+        // 게임오버 확인
+        checkGameover();
         // 화면 갱신
         refreshScreen();
     }
@@ -409,9 +560,9 @@ public class Main extends JFrame {
     private static class Stock {
         private final String stockCode;
         private final String name;
-        private double price; // 주식 수
+        private double price; // 주식 가격
         private double changeRate; // 변동률
-        private int ownedShares = 0; // 종목 주식 가격
+        private int ownedShares = 0; // 보유 주식 수
         private double averageBuyPrice = 0; // 1주 평균 매수가
         private double newsChange = 0; // 뉴스 변동률
         private long newsEndTime = 0; // 뉴스 지속시간

@@ -12,12 +12,14 @@ import java.util.function.IntConsumer;
 public class GUI extends JPanel {
 
     // 화면에서 사용하는 컴포넌트
+	private JLabel titleLabel;
     private JLabel selectedNameLabel;
     private JLabel priceLabel;
     private JLabel changeLabel;
     private JLabel holdingLabel;
     private JLabel averagePriceLabel;
     private JLabel assetLabel;
+    private JLabel targetLabel;
     private JPanel stockListPanel;
     private int selectedIndex = 0;
     private ActionListener stockSelection;    
@@ -52,8 +54,9 @@ public class GUI extends JPanel {
                 BorderFactory.createEmptyBorder(10, 15, 0, 15)
         );
 
-        JLabel titleLabel = new JLabel("가상 주식 시장");
+        titleLabel = new JLabel("가상 주식 시장");
         titleLabel.setFont(new Font("SansSerif", Font.BOLD, 24));
+        
 
         topPanel.add(titleLabel, BorderLayout.WEST);
 
@@ -158,13 +161,25 @@ public class GUI extends JPanel {
         // 남은 공간을 채워 자산 정보를 아래쪽에 배치
         infoPanel.add(Box.createVerticalGlue());
 
+        // 승진 목표 금액 표시
+        targetLabel = new JLabel();
+        targetLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
+        targetLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        // 현재 자산 정보
         assetLabel = new JLabel();
         assetLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
         assetLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        // 승진 목표 금액 구분선
+        infoPanel.add(targetLabel);
+        infoPanel.add(Box.createVerticalStrut(15));
+
+        // 구분선과 자산 정보
         infoPanel.add(new JSeparator());
         infoPanel.add(Box.createVerticalStrut(15));
         infoPanel.add(assetLabel);
+
         add(infoPanel, BorderLayout.WEST);
     }
 
@@ -194,13 +209,16 @@ public class GUI extends JPanel {
     // 선택 종목 정보 갱신
     public void updateInformation(
             String name,
+            String rank,
             double price,
             double change,
             int shares,
             double averagePrice,
             double money,
             double totalAsset
+
     ) {
+    	titleLabel.setText("현재 직급 : "+rank);
         selectedNameLabel.setText(name);
 
         priceLabel.setText(
@@ -234,7 +252,15 @@ public class GUI extends JPanel {
                         + String.format("%,.0f", totalAsset) + "원</html>"
         );
     }
-
+    
+    // 승진 목표 금액 갱신
+    public void updatePromotionTarget(double targetMoney) {
+        targetLabel.setText(
+            "승진 목표 금액 : "
+            + String.format("%,.0f원", targetMoney)
+        );
+    }
+    
     // 전체 종목 목록 갱신
     public void updateStockList(List<StockView> stocks) {
         stockListPanel.removeAll();
