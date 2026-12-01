@@ -21,11 +21,14 @@ public final class NewsEvent {
     public String getId() { return id; }
     public NewsArticle getOpening() { return opening; }
 
+    // 기본 호재 확률 (아이템 효과 적용 전)
+    public double getGoodProbability() { return goodProbability; }
+
     // 단발성인지 확인
     public boolean hasFollowUp() { return good != null && bad != null; }
 
-    // 호재 악재 결정. 확률은 직접 설정 가능.
-    public NewsArticle pickFollowUp(Random random) {
+    // 호재 악재 결정. 호재 확률은 아이템 효과까지 반영한 값을 넘겨받음.
+    public NewsArticle pickFollowUp(Random random, double goodProbability) {
         if (!hasFollowUp()) {
             throw new IllegalStateException(id + " 는 후속 뉴스가 없는 뉴스입니다.");
         }
