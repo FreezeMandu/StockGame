@@ -43,8 +43,7 @@ public class Main extends JFrame {
     private Gameover overScreen;
     // 뉴스 시스템 중복 실행 방지
     private boolean newsStarted = false;
-    // 뉴스 시스템 객체
-    private NewsService newsService;
+    private News news; // 뉴스 시스템
     // 아이템 관리 객체
     private ItemManager items;
 
@@ -65,6 +64,8 @@ public class Main extends JFrame {
     private String[] rankNames = { "사원", "대리", "과장", "차장", "부장" };
     // 승진 시스템 객체
     private Promotion promotion;
+    // 금리 객체 생성
+    private Rate rate = new Rate();
     
     // 오프닝 여부
     private boolean open = false;
@@ -190,6 +191,7 @@ public class Main extends JFrame {
             if (marketTimer != null) {
                 marketTimer.stop();
             }
+            if (news != null) news.pause();
             // 승진 창 표시
             promotion = new Promotion(this::resumeGame, newRank);
             setContentPane(promotion);
@@ -205,6 +207,7 @@ public class Main extends JFrame {
             if (marketTimer != null) {
                 marketTimer.stop();
             }
+            if (news != null) news.pause();
             // 직급 초기화
             rank = 0;
             open = false;
@@ -231,53 +234,16 @@ public class Main extends JFrame {
         }
     }
     
- // 뉴스 시스템 실행
-    private void startNewsSystem() {
-        // 뉴스 폴더 경로 및 시간 설정
-        NewsConfig config = new NewsConfig()
-                .newsDirectory(java.nio.file.Paths.get("news"))
-                .initialDelaySeconds(10) // 초기 지연
-                .intervalSeconds(30) // 간격
-                .followUpDelaySeconds(10) // 팔로우업 지연
-                .autoCloseSeconds(10); // 자동 닫힘
+    // 전체 주식의 변동률을 숫자 목록으로 반환
+    private List<Double> getStockChangeRates() {
 
-        try {
-            // 뉴스 데이터 불러오기
-            List<NewsEvent> events =
-                    NewsRepository.load(config.getNewsDirectory());
-            System.out.println("뉴스 " + events.size() + "건 로드 완료");
+        List<Double> rates = new ArrayList<>();
 
-            // 아이템 관리 객체 생성
-            items = new ItemManager();
-
-            items.register(new four_leaf_clover());
-            items.register(new ice_americano());
-
-            // 기존 NewsDemo와 동일하게 두 아이템 보유 처리
-            items.setOwned("four_leaf_clover", true);
-            items.setOwned("ice_americano", true);
-
-            // 뉴스 서비스 생성
-            newsService = new NewsService(
-                    config,
-                    events,
-                    new SwingNewsPopup(),
-                    items
-            );
-
-            // 뉴스 변동률을 Main으로 전달
-            newsService.addPriceChangeListener(change -> {
-                SwingUtilities.invokeLater(() -> {
-                    applyNewsChange(change);
-                });
-
-            });
-            // 뉴스 시스템 시작
-            newsService.start();
-
-        } catch (Exception e) {
-            e.printStackTrace();
+        for (Stock stock : stocks) {
+            rates.add(stock.changeRate);
         }
+
+        return rates;
     }
     
     private void startGame() {
@@ -313,16 +279,34 @@ public class Main extends JFrame {
                 checkPromotion();
                 // 게임오버 확인
                 checkGameover();
+                // 금리 확인
+                rate.checkRate(getStockChangeRates(), this);
             });
             marketTimer.setInitialDelay(2000);
         }
         marketTimer.start();
 
-     // 뉴스 시스템은 한 번만 실행
+        // 뉴스 시스템: 처음엔 시작, 메인 메뉴에서 다시 들어오면 이어서 진행
         if (!newsStarted) {
             newsStarted = true;
-            startNewsSystem();
+            news = new News();
+            news.start(change -> SwingUtilities.invokeLater(() -> applyNewsChange(change)));
+        } else {
+            news.resume();
         }
+        // 금리 이벤트와 뉴스 시스템 연결
+        rate.setNewsControl(
+            () -> {
+                if (news != null) {
+                    news.pause();
+                }
+            },
+            () -> {
+                if (news != null) {
+                    news.resume();
+                }
+            }
+        );
     }
 
     // 일시정지 메뉴 열기
@@ -339,6 +323,9 @@ public class Main extends JFrame {
         if (marketTimer != null) {
             marketTimer.stop();
         }
+        
+        // 뉴스 정지
+        if (news != null) news.pause();
 
         // GUI에 일시정지 메뉴 표시 요청
         gui.showPauseMenu(
@@ -362,6 +349,9 @@ public class Main extends JFrame {
         if (marketTimer != null) {
             marketTimer.start();
         }
+        
+        // 뉴스 재개
+        if (news != null) news.resume();
     }
 
     // 메인 메뉴로 이동
@@ -373,6 +363,8 @@ public class Main extends JFrame {
         if (marketTimer != null) {
             marketTimer.stop();
         }
+        
+        if (news != null) news.pause();
 
         // 시작 화면 표시
         setContentPane(startScreen);
@@ -422,7 +414,7 @@ public class Main extends JFrame {
         	    newsChange = stock.newsChange;
         	}
         	newsChange = (random.nextDouble() * newsChange);
-        	double totalChange = changeRate + newsChange;
+        	double totalChange = changeRate + newsChange + rate.getRateChange();
         	// 주가 변동
         	stock.price *= (1 + totalChange / 100.0);
 
