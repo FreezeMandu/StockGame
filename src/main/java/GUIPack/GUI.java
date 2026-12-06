@@ -32,7 +32,8 @@ public class GUI extends JPanel {
             List<String> stockNames,
             ActionListener stockSelection,
             IntConsumer buyAction,
-            IntConsumer sellAction
+            IntConsumer sellAction,
+            Runnable shopAction
     ) {
         this.stockSelection = stockSelection;
         setLayout(new BorderLayout(10, 10));
@@ -41,7 +42,7 @@ public class GUI extends JPanel {
         createTopPanel(stockNames, stockSelection);
         createLeftPanel(buyAction, sellAction);
         createChartPanel();
-        createRightPanel();
+        createRightPanel(shopAction);
     }
 
     // 상단 패널
@@ -191,7 +192,7 @@ public class GUI extends JPanel {
     }
 
     // 우측 패널
-    private void createRightPanel() {
+    private void createRightPanel(Runnable shopAction) {
         stockListPanel = new JPanel();
         stockListPanel.setLayout(
                 new BoxLayout(stockListPanel, BoxLayout.Y_AXIS)
@@ -202,8 +203,19 @@ public class GUI extends JPanel {
                         BorderFactory.createEmptyBorder(15, 15, 15, 15)
                 )
         );
-        stockListPanel.setPreferredSize(new Dimension(300, 0));
-        add(stockListPanel, BorderLayout.EAST);
+
+        // 종목 목록(위) + 상점 버튼(오른쪽 아래)
+        // 목록은 주기적으로 다시 그려지므로, 버튼은 별도 패널에 두어 영향을 받지 않게 함
+        JButton shopButton = new JButton("상점");
+        shopButton.setFont(new Font("SansSerif", Font.BOLD, 16));
+        shopButton.setPreferredSize(new Dimension(0, 44));
+        shopButton.addActionListener(e -> shopAction.run());
+
+        JPanel rightPanel = new JPanel(new BorderLayout(0, 10));
+        rightPanel.setPreferredSize(new Dimension(300, 0));
+        rightPanel.add(stockListPanel, BorderLayout.CENTER);
+        rightPanel.add(shopButton, BorderLayout.SOUTH);
+        add(rightPanel, BorderLayout.EAST);
     }
 
     // 선택 종목 정보 갱신
