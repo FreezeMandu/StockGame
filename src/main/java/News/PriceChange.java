@@ -5,24 +5,27 @@ import java.util.Set;
 
 // 그래프에 전송할 수치 수정하는 용도.
 public final class PriceChange {
-    private final String eventId;       // 어느 뉴스 때문인지
-    private final NewsKind kind;        // 뉴스 종류는 뭐지? (단발성 / 후속 여부 확인)
-    private final StockImpact impact;   // 변동률 쳌,
+    private final String headline;      // 어느 기사 때문인지 (기사 제목)
+    private final StockImpact impact;   // 변동률 쳌, (아이템 효과까지 반영된 값)
+    private final boolean earnings;     // 실적 발표로 인한 변동이면 true (뉴스면 false)
     private final long timestampMillis; // 전달되는 시간 확인
 
-    // impact 는 아이템 효과까지 반영된 변동률
-    public PriceChange(NewsArticle article, StockImpact impact, long timestampMillis) {
+    public PriceChange(String headline, StockImpact impact, long timestampMillis) {
+        this(headline, impact, timestampMillis, false);
+    }
+
+    public PriceChange(String headline, StockImpact impact, long timestampMillis, boolean earnings) {
+        this.earnings = earnings;
         if (impact == null) {
-            throw new IllegalArgumentException("수치가 없는 뉴스입니다: " + article);
+            throw new IllegalArgumentException("수치가 없는 뉴스입니다: " + headline);
         }
-        this.eventId = article.getEventId();
-        this.kind = article.getKind();
+        this.headline = headline;
         this.impact = impact;
         this.timestampMillis = timestampMillis;
     }
 
-    public String getEventId() { return eventId; }
-    public NewsKind getKind() { return kind; }
+    public String getHeadline() { return headline; }
+    public boolean isEarnings() { return earnings; }
     public long getTimestampMillis() { return timestampMillis; }
 
     // 영향받는 종목 코드
@@ -36,6 +39,6 @@ public final class PriceChange {
 
     @Override
     public String toString() {
-        return "PriceChange[" + eventId + "/" + kind + " " + impact + "]";
+        return "PriceChange[" + headline + " " + impact + "]";
     }
 }
