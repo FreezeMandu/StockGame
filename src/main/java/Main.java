@@ -96,7 +96,7 @@ public class Main extends JFrame {
         } catch (SQLException e) {
             e.printStackTrace();
         }
-        return 1000000; // DB를 읽지 못하면 기본값 사용
+        return 10000000; // DB를 읽지 못하면 기본값 사용
     }
 
     // 생성자
