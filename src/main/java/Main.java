@@ -10,6 +10,7 @@ import java.util.Random;
 import Item.*;
 import Event.*;
 import GUIPack.*;
+import Store.ItemShop;
 import News.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -46,6 +47,8 @@ public class Main extends JFrame {
     private News news; // 뉴스 시스템
     // 아이템 관리 객체
     private ItemManager items;
+    // 아이템 상점
+    private ItemShop shop;
 
     //초기 자금
     private double startMoney = loadStartMoney();
@@ -106,6 +109,12 @@ public class Main extends JFrame {
         // 주식 종목 생성
         createStocks();
 
+        // 아이템 등록 (뉴스 시스템과 같은 ItemManager 를 공유해야 아이템 효과가 뉴스에 반영됨)
+        items = new ItemManager();
+        items.register(new four_leaf_clover());
+        items.register(new ice_americano());
+        shop = new ItemShop(items);
+
         // 첫 번째 종목 선택
         selectedStock = stocks.get(0);
 
@@ -126,7 +135,8 @@ public class Main extends JFrame {
             stockNames,
             this::changeSelectedStock,
             this::buyStock,
-            this::sellStock
+            this::sellStock,
+            this::openShop
     );
 
     // 시작 화면 생성
@@ -224,6 +234,8 @@ public class Main extends JFrame {
             	stock.priceHistory.clear(); 
             	stock.priceHistory.add(stock.price);
             }
+            // 구매한 아이템 초기화
+            shop.resetAll();
             // 현금을 시작 금액으로 초기화
             money = startMoney;
             // 화면 갱신
@@ -289,7 +301,7 @@ public class Main extends JFrame {
         // 뉴스 시스템: 처음엔 시작, 메인 메뉴에서 다시 들어오면 이어서 진행
         if (!newsStarted) {
             newsStarted = true;
-            news = new News();
+            news = new News(new NewsConfig(), items);
             news.start(change -> SwingUtilities.invokeLater(() -> applyNewsChange(change)));
         } else {
             news.resume();
@@ -333,6 +345,46 @@ public class Main extends JFrame {
                 this::resumeGame,
                 this::showMenu
         );
+    }
+
+    // 상점 열기: 열려 있는 동안 시장과 뉴스를 멈추고, 닫으면 이어서 진행
+    private void openShop() {
+        // 게임 중이 아닐 때는 실행하지 않음
+        if (!gameStarted) {
+            return;
+        }
+
+        gameStarted = false;
+        if (marketTimer != null) {
+            marketTimer.stop();
+        }
+        if (news != null) news.pause();
+
+        ShopDialog.show(
+                this,
+                shop,
+                () -> copyStart, // 아이템 가격은 현재 시작 자금 기준
+                new ItemShop.Wallet() {
+                    @Override
+                    public double balance() {
+                        return money;
+                    }
+
+                    // 사고 나서 총 재산이 게임오버 기준(copyOver) 이하가 되면 안 되므로 그 직전까지만 허용
+                    @Override
+                    public double spendable() {
+                        return Math.max(0, Math.min(money, calculateTotalAsset() - copyOver - 1));
+                    }
+
+                    @Override
+                    public void pay(double amount) {
+                        money -= amount;
+                    }
+                },
+                this::refreshScreen
+        );
+
+        resumeGame();
     }
 
     // 게임 재개
