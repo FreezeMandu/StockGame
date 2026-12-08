@@ -44,7 +44,7 @@ public final class NewsService {
     private long dueAtNanos;             // pending 이 실행될 시각
     private boolean paused = false;      // 일시정지 중인지 (게임 일시정지, 메뉴, 상점 등)
     private int holds = 0;               // 팝업 때문에 멈춘 횟수. 0 보다 크면 타이머가 멈춰 있음 (일시정지와 별개로 셈)
-    // 팝업 자리 받기 / 돌려주기. 기본은 항상 받을 수 있음 (Main 에서 setPopupGate 로 바꿈)
+    // 팝업 자리 받기 / 돌려주기. 기본은 항상 받을 수 있음 (Main.Main 에서 setPopupGate 로 바꿈)
     private volatile BooleanSupplier popupGate = () -> true;
     private volatile Runnable popupClosed = () -> { };
     private double earningsSpeed = 1.0;  // 게임 속도 (2배속/0.5배속 아이템). 실적 발표 간격이 이 배수만큼 빨라지거나 느려짐

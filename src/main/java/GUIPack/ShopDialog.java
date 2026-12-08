@@ -9,7 +9,7 @@ import Item.ItemInventory;
 import Item.ItemType;
 import Store.StatShop;
 
-// 상점 창. 열려 있는 동안 게임은 멈춰 있음(Main 에서 처리). 닫으면 호출한 쪽에서 게임을 이어감.
+// 상점 창. 열려 있는 동안 게임은 멈춰 있음(Main.Main 에서 처리). 닫으면 호출한 쪽에서 게임을 이어감.
 // 화면 2개: 스탯 강화 / 아이템 뽑기(자판기). 아래 버튼으로 오감.
 // 강화와 뽑기 모두 주식 거래 현금이 아니라 직급별로 받는 "강화 자금"으로 함.
 public class ShopDialog {

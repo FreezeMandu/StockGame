@@ -8,7 +8,7 @@ import Item.ItemManager;
 
 // 아이템 상점. 판매 목록, 가격 계산, 구매 처리를 담당함. (화면은 GUIPack.ShopDialog 가 그림)
 // 가격은 "현재 시작 자금"의 비율이라서, 승진해서 시작 자금이 커지면 같이 비싸짐.
-// 새 아이템을 팔고 싶으면: Item 을 상속한 클래스를 만들고 -> Main 에서 ItemManager 에 등록 -> 아래 ENTRIES 에 한 줄 추가.
+// 새 아이템을 팔고 싶으면: Item 을 상속한 클래스를 만들고 -> Main.Main 에서 ItemManager 에 등록 -> 아래 ENTRIES 에 한 줄 추가.
 public final class ItemShop {
 
     // 판매 상품 한 줄: 어떤 아이템인지, 가격 비율, 화면에 보여줄 설명
@@ -35,7 +35,7 @@ public final class ItemShop {
         WOULD_GAME_OVER   // 사면 총 재산이 게임오버 기준 이하가 되어서 막음
     }
 
-    // 상점이 플레이어 돈을 다룰 때 쓰는 창구. Main 이 구현해서 넘겨줌.
+    // 상점이 플레이어 돈을 다룰 때 쓰는 창구. Main.Main 이 구현해서 넘겨줌.
     public interface Wallet {
         double balance();          // 보유 현금
         double spendable();        // 게임오버가 되지 않는 선에서 쓸 수 있는 최대 금액

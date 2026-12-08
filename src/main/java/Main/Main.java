@@ -1,4 +1,4 @@
-//package stockgame;
+package Main;//package stockgame;
 
 import java.awt.event.ActionEvent;
 import java.sql.Connection;
@@ -47,7 +47,7 @@ public class Main extends JFrame {
     private static final int NEWS_EFFECT_TICKS = 10;
 
     // 주식 데이터
-    private final List<Stock> stocks = new ArrayList<>();
+    final List<Stock> stocks = new ArrayList<>();
     private final Random random = new Random();
     private Stock selectedStock;
 
@@ -169,7 +169,7 @@ public class Main extends JFrame {
         // 주식 종목 생성
         createStocks();
 
-        // 뉴스 시스템용 옛 아이템 연결 (빈 목록. 새 아이템 효과는 Main 의 useItem 에서 처리)
+        // 뉴스 시스템용 옛 아이템 연결 (빈 목록. 새 아이템 효과는 Main.Main 의 useItem 에서 처리)
         items = new ItemManager();
         // 스탯 상점. 사원 강화 자금으로 시작
         stats = new StatShop();
@@ -1141,30 +1141,8 @@ public class Main extends JFrame {
         return ItemType.CHATGPT.getDisplayName() + ": 다음 뉴스를 미리 봤습니다.";
     }
 
-    // 주식 데이터 클래스
-    private static class Stock {
-        private final String stockCode;
-        private final String name;
-        private final int id; // 기업 코드
-        private double price; // 주식 가격
-        private double changeRate; // 변동률
-        private int ownedShares = 0; // 보유 주식 수
-        private double averageBuyPrice = 0; // 1주 평균 매수가
-        private double newsChange = 0; // 뉴스 변동률
-        private int newsTicksLeft = 0; // 뉴스 효과가 남은 주가 갱신 횟수
-
-        private final List<Double> priceHistory =
-                new ArrayList<>();
-
-        private Stock(String stockCode, String name, double initialPrice, int id) { // 생성자
-            this.stockCode = stockCode;
-            this.name = name;
-            this.price = initialPrice;
-            this.id = id;
-            this.changeRate = 0.0;
-            priceHistory.add(initialPrice);
-        }
-    }
+    // 주식 데이터 클래스 -> Main.Stock으로 이동
+    //기존 private 필드는 package-private으로 변경
 
     // 프로그램 실행
     public static void main(String[] args) {

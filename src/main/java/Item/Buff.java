@@ -1,6 +1,7 @@
 package Item;
 
-//메인으로 import
+import Main.Main;
+
 //DB 버프목록과 일치하는 메소드가 있을 경우 DB에 있는 특정 계수를 증감
 //DB 알고리즘: 버프는 DB에 고유번호(=인덱스) 로 저장됨. sqlite는 1부터 시작
 //버프 선택 알고리즘: 버프 테이블을 확보하여 Runnable[] 실행
@@ -30,6 +31,10 @@ public class Buff {
         };
     }
 
+//    public void getId(List<Stock> stocks, int index) {
+//
+//    }
+
     void C5000k() { //기초 자금, 시작 자금 +5,000,000
         //index = 0
         startCrd += 5000000;
@@ -47,7 +52,7 @@ public class Buff {
 
     void elect() { //전자 호황, 특정 종목 그래프 상승 +0.5
         //index = 3
-        //기업 id 생성 요청
+
     }
 
     void HRHR() { //High Risk, High Return. 그래프 상승/하강 0.5배 증가
