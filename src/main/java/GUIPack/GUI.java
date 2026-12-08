@@ -7,7 +7,10 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+
+import Item.ItemType;
 
 public class GUI extends JPanel {
 
@@ -29,6 +32,15 @@ public class GUI extends JPanel {
 
     // Graph.java 사용
     private Graph.Graph graphPanel;
+    // 그래프 자리 (그래프 / 소주 효과 중 가림막)
+    private JPanel chartCards;
+    private CardLayout chartLayout;
+    // 소주 효과 중: 그래프와 가격이 보이지 않음
+    private boolean blind = false;
+    // 보유 아이템 칸 (오른쪽 아래)
+    private ItemBar itemBar;
+    // 10주, 100주 매수/매도 버튼 (독수리 타법 아이템이 있으면 막음)
+    private final java.util.List<JButton> bulkTradeButtons = new java.util.ArrayList<>();
 
     // 생성자
     public GUI(
@@ -36,16 +48,43 @@ public class GUI extends JPanel {
             ActionListener stockSelection,
             IntConsumer buyAction,
             IntConsumer sellAction,
-            Runnable shopAction
+            Runnable shopAction,
+            Consumer<ItemType> itemUseAction
     ) {
         this.stockSelection = stockSelection;
         setLayout(new BorderLayout(10, 10));
 
         // 화면 패널 생성
+        itemBar = new ItemBar(itemUseAction);
         createTopPanel(stockNames, stockSelection);
         createLeftPanel(buyAction, sellAction);
         createChartPanel();
         createRightPanel(shopAction);
+    }
+
+    // 보유 아이템 칸
+    public ItemBar getItemBar() {
+        return itemBar;
+    }
+
+    // 10주, 100주 매수/매도 버튼 사용 가능 여부 (독수리 타법)
+    public void setBulkTradeEnabled(boolean enabled) {
+        for (JButton button : bulkTradeButtons) {
+            button.setEnabled(enabled);
+        }
+    }
+
+    // 소주 효과: 그래프와 가격을 가림
+    public void setBlind(boolean blind) {
+        if (this.blind == blind) {
+            return;
+        }
+        this.blind = blind;
+        chartLayout.show(chartCards, blind ? "blind" : "graph");
+    }
+
+    public boolean isBlind() {
+        return blind;
     }
 
     // 상단 패널
@@ -159,6 +198,10 @@ public class GUI extends JPanel {
         sell1.addActionListener(e -> sellAction.accept(1));
         sell10.addActionListener(e -> sellAction.accept(10));
         sell100.addActionListener(e -> sellAction.accept(100));
+        bulkTradeButtons.add(buy10);
+        bulkTradeButtons.add(buy100);
+        bulkTradeButtons.add(sell10);
+        bulkTradeButtons.add(sell100);
 
         tradePanel.add(buy1);
         tradePanel.add(buy10);
@@ -217,7 +260,14 @@ public class GUI extends JPanel {
     private void createChartPanel() {
         // Graph.java의 객체 생성
         graphPanel = new Graph.Graph(); // stockgame.Graph.Graph();
-        add(graphPanel, BorderLayout.CENTER);
+
+        // 소주 효과 중에는 그래프 자리를 아예 비움 (그래프가 보이지 않음)
+        JPanel blindPanel = new JPanel();
+        chartLayout = new CardLayout();
+        chartCards = new JPanel(chartLayout);
+        chartCards.add(graphPanel, "graph");
+        chartCards.add(blindPanel, "blind");
+        add(chartCards, BorderLayout.CENTER);
     }
 
     // 우측 패널
@@ -240,10 +290,15 @@ public class GUI extends JPanel {
         shopButton.setPreferredSize(new Dimension(0, 44));
         shopButton.addActionListener(e -> shopAction.run());
 
-        JPanel rightPanel = new JPanel(new BorderLayout(0, 10));
+        // 아래쪽: 보유 아이템 칸 + 상점 버튼
+        JPanel bottomPanel = new JPanel(new BorderLayout(0, 8));
+        bottomPanel.add(itemBar, BorderLayout.CENTER);
+        bottomPanel.add(shopButton, BorderLayout.SOUTH);
+
+        JPanel rightPanel = new JPanel(new BorderLayout(0, 8));
         rightPanel.setPreferredSize(new Dimension(300, 0));
         rightPanel.add(stockListPanel, BorderLayout.CENTER);
-        rightPanel.add(shopButton, BorderLayout.SOUTH);
+        rightPanel.add(bottomPanel, BorderLayout.SOUTH);
         add(rightPanel, BorderLayout.EAST);
     }
 
@@ -263,11 +318,14 @@ public class GUI extends JPanel {
         selectedNameLabel.setText(name);
 
         priceLabel.setText(
-                String.format("%,.0f 원", price)
+                blind ? "??? 원" : String.format("%,.0f 원", price)
         );
 
-        // 등락률에 따라 색상 변경
-        if (change > 0.0001) {
+        // 등락률에 따라 색상 변경 (소주 효과 중에는 가림)
+        if (blind) {
+            changeLabel.setText("???");
+            changeLabel.setForeground(Color.GRAY);
+        } else if (change > 0.0001) {
             changeLabel.setText(
                     String.format("▲ +%.2f%%", change)
             );
@@ -290,7 +348,7 @@ public class GUI extends JPanel {
                 "<html>보유 현금 : "
                         + String.format("%,.0f", money) + "원"
                         + "<br><br>총 재산 : "
-                        + String.format("%,.0f", totalAsset) + "원</html>"
+                        + (blind ? "???" : String.format("%,.0f", totalAsset)) + "원</html>"
         );
     }
     
@@ -320,22 +378,24 @@ public class GUI extends JPanel {
             JPanel row = new JPanel(new BorderLayout(8, 0));
 
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
-            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
             row.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
             row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
             JLabel nameLabel = new JLabel(stock.name);
             JLabel priceLabel = new JLabel(
-                    String.format("%,.0f원", stock.price)
+                    blind ? "???원" : String.format("%,.0f원", stock.price)
             );
             JLabel rateLabel = new JLabel(
-                    String.format("%+.2f%%", stock.changeRate)
+                    blind ? "???" : String.format("%+.2f%%", stock.changeRate)
             );
             nameLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
             priceLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
             rateLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
 
-            if (stock.changeRate > 0.0001) {
+            if (blind) {
+                rateLabel.setForeground(Color.GRAY);
+            } else if (stock.changeRate > 0.0001) {
                 rateLabel.setForeground(new Color(210, 50, 50));
             } else if (stock.changeRate < -0.0001) {
                 rateLabel.setForeground(new Color(40, 100, 210));
@@ -367,7 +427,7 @@ public class GUI extends JPanel {
             row.add(priceLabel, BorderLayout.CENTER);
             row.add(rateLabel, BorderLayout.EAST);
             stockListPanel.add(row);
-            stockListPanel.add(Box.createVerticalStrut(8));
+            stockListPanel.add(Box.createVerticalStrut(4));
         }
         stockListPanel.revalidate();
         stockListPanel.repaint();
