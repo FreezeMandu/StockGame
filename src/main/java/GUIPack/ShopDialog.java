@@ -2,28 +2,24 @@ package GUIPack;
 
 import javax.swing.*;
 import java.awt.*;
-import java.util.function.DoubleSupplier;
 
-import Store.ItemShop;
+import Store.StatShop;
 
-// 아이템 상점 창. 열려 있는 동안 게임은 멈춰 있음(Main 에서 처리). 닫으면 호출한 쪽에서 게임을 이어감.
+// 스탯 상점 창. 열려 있는 동안 게임은 멈춰 있음(Main 에서 처리). 닫으면 호출한 쪽에서 게임을 이어감.
+// 강화는 주식 거래 현금이 아니라 직급별로 받는 "강화 자금"으로 함.
+// (아이템은 개편 예정이라 잠시 빼 둠. 아이템 상점 로직은 Store.ItemShop 에 그대로 남아 있음)
 public class ShopDialog {
 
     private final JDialog dialog;
-    private final ItemShop shop;
-    private final DoubleSupplier startMoney;  // 가격 계산 기준(현재 시작 자금)
-    private final ItemShop.Wallet wallet;
+    private final StatShop shop;
     private final Runnable onChange;          // 구매 후 메인 화면 갱신
 
     private final JLabel moneyLabel = new JLabel();
     private final JLabel messageLabel = new JLabel(" ");
     private final JPanel listPanel = new JPanel();
 
-    private ShopDialog(Window owner, ItemShop shop, DoubleSupplier startMoney,
-                       ItemShop.Wallet wallet, Runnable onChange) {
+    private ShopDialog(Window owner, StatShop shop, Runnable onChange) {
         this.shop = shop;
-        this.startMoney = startMoney;
-        this.wallet = wallet;
         this.onChange = onChange;
 
         dialog = new JDialog(owner, "상점", Dialog.ModalityType.APPLICATION_MODAL);
@@ -32,15 +28,21 @@ public class ShopDialog {
         JPanel root = new JPanel(new BorderLayout(10, 10));
         root.setBorder(BorderFactory.createEmptyBorder(20, 25, 20, 25));
 
-        JLabel title = new JLabel("아이템 상점");
+        JLabel title = new JLabel("스탯 상점");
         title.setFont(new Font("SansSerif", Font.BOLD, 24));
+        JLabel subtitle = new JLabel("스탯마다 최대 " + StatShop.MAX_LEVEL + "번까지 강화할 수 있습니다. 강화 자금은 주식 거래 돈과 별개입니다.");
+        subtitle.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        subtitle.setForeground(Color.DARK_GRAY);
         moneyLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
 
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
+        subtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
         moneyLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         top.add(title);
+        top.add(Box.createVerticalStrut(4));
+        top.add(subtitle);
         top.add(Box.createVerticalStrut(8));
         top.add(moneyLabel);
         top.add(Box.createVerticalStrut(10));
@@ -65,61 +67,64 @@ public class ShopDialog {
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         refresh();
-        dialog.setSize(520, 380);
+        dialog.setSize(620, 640);
         dialog.setLocationRelativeTo(owner);
     }
 
     // 상점 창을 열고, 닫힐 때까지 기다림(모달)
-    public static void show(Window owner, ItemShop shop, DoubleSupplier startMoney,
-                            ItemShop.Wallet wallet, Runnable onChange) {
-        new ShopDialog(owner, shop, startMoney, wallet, onChange).dialog.setVisible(true);
+    public static void show(Window owner, StatShop shop, Runnable onChange) {
+        new ShopDialog(owner, shop, onChange).dialog.setVisible(true);
     }
 
-    // 보유 현금과 상품 목록을 다시 그림
+    // 강화 자금과 스탯 목록을 다시 그림
     private void refresh() {
-        moneyLabel.setText(String.format("보유 현금 : %,.0f원", wallet.balance()));
+        moneyLabel.setText(String.format("강화 자금 : %,d원", shop.getFunds()));
         listPanel.removeAll();
-        for (ItemShop.Entry entry : shop.getEntries()) {
-            listPanel.add(createRow(entry));
+        for (StatShop.Stat stat : StatShop.Stat.values()) {
+            listPanel.add(createRow(stat));
         }
         listPanel.revalidate();
         listPanel.repaint();
     }
 
-    private JPanel createRow(ItemShop.Entry entry) {
-        long price = shop.priceOf(entry, startMoney.getAsDouble());
-        boolean owned = shop.isOwned(entry);
+    private JPanel createRow(StatShop.Stat stat) {
+        int level = shop.getLevel(stat);
+        boolean maxed = shop.isMaxLevel(stat);
+        long price = shop.nextPrice(stat);
 
         JPanel row = new JPanel(new BorderLayout(15, 0));
-        row.setBorder(BorderFactory.createEmptyBorder(12, 0, 12, 0));
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
+        row.setBorder(BorderFactory.createEmptyBorder(10, 0, 10, 0));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
 
-        JLabel name = new JLabel(shop.getItem(entry).getName());
+        // 이름 + 강화 단계 (+1, +2 ...). 한 번도 강화 안 했으면 단계 표시 없음
+        JLabel name = new JLabel(stat.getDisplayName() + (level > 0 ? "  +" + level : ""));
         name.setFont(new Font("SansSerif", Font.BOLD, 16));
-        JLabel desc = new JLabel(entry.getDescription());
+        if (level > 0) {
+            name.setForeground(new Color(210, 50, 50));
+        }
+        JLabel desc = new JLabel(stat.getDescription());
         desc.setFont(new Font("SansSerif", Font.PLAIN, 13));
         desc.setForeground(Color.DARK_GRAY);
-        JLabel cost = new JLabel(String.format("%,d원", price));
+        JLabel effect = new JLabel(shop.effectText(stat));
+        effect.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        JLabel cost = new JLabel(maxed ? "최대 강화 완료" : String.format("다음 강화 가격 : %,d원", price));
         cost.setFont(new Font("SansSerif", Font.BOLD, 13));
 
         JPanel text = new JPanel();
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        name.setAlignmentX(Component.LEFT_ALIGNMENT);
-        desc.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cost.setAlignmentX(Component.LEFT_ALIGNMENT);
-        text.add(name);
-        text.add(Box.createVerticalStrut(4));
-        text.add(desc);
-        text.add(Box.createVerticalStrut(4));
-        text.add(cost);
+        for (JLabel label : new JLabel[] { name, desc, effect, cost }) {
+            label.setAlignmentX(Component.LEFT_ALIGNMENT);
+            if (text.getComponentCount() > 0) text.add(Box.createVerticalStrut(4));
+            text.add(label);
+        }
 
-        JButton button = new JButton(owned ? "보유 중" : "구매");
-        button.setEnabled(!owned);
+        JButton button = new JButton(maxed ? "MAX" : "강화");
+        button.setEnabled(!maxed);
         button.setPreferredSize(new Dimension(90, 36));
         button.addActionListener(e -> {
-            ItemShop.Result result = shop.buy(entry, startMoney.getAsDouble(), wallet);
-            messageLabel.setText(messageOf(result, shop.getItem(entry).getName()));
-            if (result == ItemShop.Result.SUCCESS) {
+            StatShop.Result result = shop.buy(stat);
+            messageLabel.setText(messageOf(result, stat));
+            if (result == StatShop.Result.SUCCESS) {
                 onChange.run();
             }
             refresh();
@@ -133,12 +138,11 @@ public class ShopDialog {
         return row;
     }
 
-    private static String messageOf(ItemShop.Result result, String itemName) {
+    private String messageOf(StatShop.Result result, StatShop.Stat stat) {
         switch (result) {
-            case SUCCESS:          return itemName + "을(를) 구매했습니다.";
-            case ALREADY_OWNED:    return "이미 가지고 있는 아이템입니다.";
-            case NOT_ENOUGH_MONEY: return "보유 현금이 부족합니다.";
-            case WOULD_GAME_OVER:  return "구매하면 총 재산이 게임오버 기준 이하가 되어 살 수 없습니다.";
+            case SUCCESS:          return stat.getDisplayName() + " +" + shop.getLevel(stat) + " 달성!";
+            case MAX_LEVEL:        return "이미 최대 단계까지 강화했습니다.";
+            case NOT_ENOUGH_FUNDS: return "강화 자금이 부족합니다. 승진하면 강화 자금을 받습니다.";
             default:               return " ";
         }
     }
