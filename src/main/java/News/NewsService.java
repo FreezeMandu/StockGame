@@ -129,6 +129,20 @@ public final class NewsService {
         }
     }
 
+    // 다음에 띄울 기사 꺼내기: 미리 만들어 둔 기사가 있으면 그것, 없으면 새로 만듦
+    // 주의: "synchronized 밖에서 선언한 지역 변수를 안에서 대입하고 밖에서 쓰는" 형태로 바꾸지 말 것.
+    //       Eclipse/VS Code 의 자바 컴파일러가 그 형태를 잘못 컴파일해서(VerifyError) 뉴스 시스템 전체가 안 뜨는 문제가 있었음.
+    private NewsArticle takeNextNews() {
+        synchronized (lock) {
+            NewsArticle prepared = preparedNews;
+            preparedNews = null;
+            if (prepared != null) {
+                return prepared;
+            }
+            return makeNews();
+        }
+    }
+
     // 뉴스 기사 하나 만들기 (lock 안에서)
     private NewsArticle makeNews() {
         // 호재 기사가 만들어질 확률. 보유한 아이템 효과가 여기에 반영됨.
@@ -384,12 +398,7 @@ public final class NewsService {
     private void publishNext() {
         try {
             // 미리 만들어 둔 기사(챗지피티로 미리 본 것)가 있으면 그대로 띄움
-            NewsArticle article;
-            synchronized (lock) {
-                article = preparedNews != null ? preparedNews : makeNews();
-                preparedNews = null;
-            }
-            show(article);
+            show(takeNextNews());
         } catch (Throwable t) {
             // 예외 처리. 오류가 나도 뉴스는 계속 진행함. (기사를 못 만들었으면 받아 둔 팝업 자리도 돌려줌)
             LOG.log(Level.SEVERE, "뉴스 발행 중 오류", t);
