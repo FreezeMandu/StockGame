@@ -1,28 +1,50 @@
 //package stockgame;
 
-import javax.swing.*;
-
 import java.awt.event.ActionEvent;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-
-import Item.*;
-import Event.*;
-import GUIPack.*;
-import Store.StatShop;
-import News.*;
-import java.util.HashMap;
-import java.util.Map;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Random;
+
+import javax.swing.AbstractAction;
+import javax.swing.Icon;
+import javax.swing.ImageIcon;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+import Event.Ending;
+import Event.Gameover;
+import Event.Opening;
+import Event.Promotion;
+import Event.Rate;
+import GUIPack.GUI;
+import GUIPack.ItemBar;
+import GUIPack.ShopDialog;
+import GUIPack.StartScreen;
+import Item.ItemEffects;
+import Item.ItemInventory;
+import Item.ItemManager;
+import Item.ItemType;
+import News.News;
+import News.NewsArticle;
+import News.NewsConfig;
+import News.PriceChange;
+import Store.StatShop;
 
 public class Main extends JFrame {
     private static final int UPDATE_INTERVAL = 2000;
     private static final int MAX_HISTORY = 60;
+    // 뉴스/실적 효과가 지속되는 주가 갱신 횟수 (10회 = 보통 속도에서 20초)
+    private static final int NEWS_EFFECT_TICKS = 10;
 
     // 주식 데이터
     private final List<Stock> stocks = new ArrayList<>();
@@ -47,10 +69,18 @@ public class Main extends JFrame {
     // 뉴스 시스템 중복 실행 방지
     private boolean newsStarted = false;
     private News news; // 뉴스 시스템
-    // 아이템 관리 객체
+    // 뉴스 시스템이 쓰는 옛 아이템 연결 (지금은 등록된 아이템 없음. 새 아이템은 아래 inventory 사용)
     private ItemManager items;
-    // 스탯 상점 (아이템은 개편 예정이라 상점에서 잠시 뺌)
+    // 스탯 상점
     private StatShop stats;
+    // 보유 아이템 (뽑기로 얻음. 승진해도 유지, 게임오버하면 초기화)
+    private final ItemInventory inventory = new ItemInventory();
+    // 10초/5초 지속 아이템 효과 (게임이 멈추면 남은 시간도 멈춤)
+    private final ItemEffects effects = new ItemEffects();
+    // 뉴스/금리/실적 발표를 멈춰 두고 있는 아이템 (스톱워치, 소주, 빨간약, 파란약)
+    private final EnumSet<ItemType> holdingEffects = EnumSet.noneOf(ItemType.class);
+    // 게임 속도 (2배속 아이템 2.0, 0.5배속 아이템 0.5)
+    private double speed = 1.0;
 
     //초기 자금
     private double startMoney = loadStartMoney();
@@ -71,6 +101,12 @@ public class Main extends JFrame {
     private Promotion promotion;
     // 금리 객체 생성
     private Rate rate = new Rate();
+
+    // 팝업 자리: 뉴스 / 실적 발표 / 금리 발표 창은 한 번에 하나만 뜸.
+    // 창을 띄우려면 tryOpenPopup() 으로 자리를 받아야 하고, 닫히면 closePopup() 으로 돌려줌.
+    // (뉴스는 별도 스레드에서 부르므로 lock 으로 보호)
+    private final Object popupLock = new Object();
+    private boolean popupOpen = false;
     
     // 오프닝 여부
     private boolean open = false;
@@ -85,11 +121,29 @@ public class Main extends JFrame {
         for (Stock stock : stocks) {
             if (change.getStockCodes().contains(stock.stockCode)) {
                 stock.newsChange = change.getChangePercent(stock.stockCode) * multiplier;
-                stock.newsEndTime = System.currentTimeMillis() + 20000; // 20초 지속
+                stock.newsTicksLeft = NEWS_EFFECT_TICKS; // 주가 갱신 10회 동안 지속 (보통 속도에서 20초. 일시정지/스톱워치 중에는 안 줄어듦)
             }
         }
     }
     
+    // 팝업 자리 받기. 다른 창이 떠 있으면 false
+    private boolean tryOpenPopup() {
+        synchronized (popupLock) {
+            if (popupOpen) {
+                return false;
+            }
+            popupOpen = true;
+            return true;
+        }
+    }
+
+    // 팝업 자리 돌려주기
+    private void closePopup() {
+        synchronized (popupLock) {
+            popupOpen = false;
+        }
+    }
+
     // DB 파일 경로: 프로젝트 루트(작업 디렉터리) 기준 상대경로. news/와 같은 방식
     static String dbUrl(String fileName) {
         return "jdbc:sqlite:src/main/java/DB/" + fileName;
@@ -115,16 +169,17 @@ public class Main extends JFrame {
         // 주식 종목 생성
         createStocks();
 
-        // 아이템 등록 (뉴스 시스템과 같은 ItemManager 를 공유해야 아이템 효과가 뉴스에 반영됨)
+        // 뉴스 시스템용 옛 아이템 연결 (빈 목록. 새 아이템 효과는 Main 의 useItem 에서 처리)
         items = new ItemManager();
-        items.register(new four_leaf_clover());
-        items.register(new ice_americano());
         // 스탯 상점. 사원 강화 자금으로 시작
         stats = new StatShop();
         stats.setFundsForRank(rank);
 
         // 첫 번째 종목 선택
         selectedStock = stocks.get(0);
+
+        // 금리 발표 창도 팝업 자리를 받아야 뜸 (뉴스/실적 창이 떠 있으면 다음 확인 때 다시 시도)
+        rate.setPopupGate(this::tryOpenPopup, this::closePopup);
 
         setTitle("가상 주식 게임");
         setSize(1100, 700);
@@ -144,8 +199,10 @@ public class Main extends JFrame {
             this::changeSelectedStock,
             this::buyStock,
             this::sellStock,
-            this::openShop
+            this::openShop,
+            this::useItem
     );
+    gui.getItemBar().bind(inventory, effects);
 
     // 시작 화면 생성
     startScreen = new StartScreen(this::startGame);
@@ -157,6 +214,20 @@ public class Main extends JFrame {
     getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
             KeyStroke.getKeyStroke("ESCAPE"),
             "pauseMenu"
+    );
+
+    // 관리자 모드(테스트용): F1 을 누르면 강화 자금이 9999999999999999원 (상점 창 안에서도 F1 사용 가능)
+    getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+            KeyStroke.getKeyStroke("F1"),
+            "adminFunds"
+    );
+    getRootPane().getActionMap().put("adminFunds",
+            new AbstractAction() {
+                public void actionPerformed(ActionEvent e) {
+                    stats.setAdminFunds();
+                    gui.getItemBar().showMessage(String.format("관리자 모드: 강화 자금 %,d원", stats.getFunds()));
+                }
+            }
     );
 
     getRootPane().getActionMap().put("pauseMenu",
@@ -200,13 +271,8 @@ public class Main extends JFrame {
             copyTarget *= 2;
             // 게임 오버 금액을 2배로 증가
             copyOver *= 2;
-            // 최근 주식기록 삭제
-            for (Stock stock : stocks) { 
-            	stock.ownedShares = 0;
-            	stock.averageBuyPrice = 0;
-            	stock.priceHistory.clear(); 
-            	stock.priceHistory.add(stock.price);
-            }
+            // 보유 주식과 최근 주식기록 삭제
+            clearHoldings();
             // 현금을 새로운 시작 금액으로 초기화
             money = copyStart;
             // 화면 갱신
@@ -218,6 +284,7 @@ public class Main extends JFrame {
             }
             if (news != null) news.pause();
             rate.pause();
+            effects.pause();
             // 승진 창 표시
             promotion = new Promotion(this::resumeGame, newRank);
             setContentPane(promotion);
@@ -239,6 +306,7 @@ public class Main extends JFrame {
         if (news != null) news.stop();
         // 금리 발표 정지
         rate.pause();
+        effects.pause();
         // 엔딩 화면 표시
         endingScreen = new Ending();
         setContentPane(endingScreen);
@@ -248,8 +316,17 @@ public class Main extends JFrame {
     
     // 게임오버 조건 확인
     private void checkGameover() {
-        // 목표금액 달성 시
+        // 총 재산이 게임오버 기준 이하일 때
         if (calculateTotalAsset() <= copyOver) {
+            // 집문서: 게임 오버를 한 번 막고 시작 금액만큼 돈을 줌
+            if (inventory.isUsable(ItemType.DOCUMENT)) {
+                inventory.markUsed(ItemType.DOCUMENT);
+                money += copyStart;
+                gui.getItemBar().showMessage(String.format("집문서 발동! 게임 오버 방지 +%,.0f원", copyStart));
+                gui.getItemBar().refresh();
+                refreshScreen();
+                return;
+            }
         	// 일시정지
             gameStarted = false;
             if (marketTimer != null) {
@@ -257,6 +334,7 @@ public class Main extends JFrame {
             }
             if (news != null) news.pause();
             rate.pause();
+            effects.pause();
             // 직급 초기화
             rank = 0;
             open = false;
@@ -266,15 +344,12 @@ public class Main extends JFrame {
             copyTarget = targetMoney;
             // 게임오버 금액 초기화
             copyOver = overMoney;
-            // 최근 주식기록 삭제
-            for (Stock stock : stocks) { 
-            	stock.ownedShares = 0;
-            	stock.averageBuyPrice = 0;
-            	stock.priceHistory.clear(); 
-            	stock.priceHistory.add(stock.price);
-            }
+            // 보유 주식과 최근 주식기록 삭제
+            clearHoldings();
             // 강화한 스탯과 강화 자금 초기화 (사원 금액으로)
             stats.resetAll();
+            // 아이템과 아이템 효과 초기화
+            resetItems();
             // 현금을 시작 금액으로 초기화
             money = startMoney;
             // 화면 갱신
@@ -324,6 +399,8 @@ public class Main extends JFrame {
         // 주식 시장 타이머 생성
         if (marketTimer == null) {
             marketTimer = new Timer(UPDATE_INTERVAL, e -> {
+                // 스톱워치 효과 중에는 주가가 움직이지 않음 (매수/매도는 가능)
+                if (effects.isActive(ItemType.STOPWATCH)) return;
                 // 주가 갱신
                 updateMarket(e);
                 // 승진 조건 확인
@@ -338,28 +415,46 @@ public class Main extends JFrame {
             });
             marketTimer.setInitialDelay(2000);
         }
+        // 게임 속도 반영 (2배속이면 1초마다, 0.5배속이면 4초마다 주가 갱신)
+        marketTimer.setDelay(marketDelay());
         marketTimer.start();
         // 금리 발표 시간 흐르기 시작
         rate.resume();
+        effects.resume();
 
         // 뉴스 시스템: 처음엔 시작, 메인 메뉴에서 다시 들어오면 이어서 진행
         if (!newsStarted) {
             newsStarted = true;
             news = new News(new NewsConfig(), items);
+            // 뉴스/실적 창이 뜨면 금리 카운트다운도 멈추고, 닫히면 다시 흐름 (Rate 는 Swing 스레드에서만 다룸)
+            news.setPopupGate(
+                    () -> {
+                        if (!tryOpenPopup()) {
+                            return false;
+                        }
+                        SwingUtilities.invokeLater(rate::hold);
+                        return true;
+                    },
+                    () -> {
+                        closePopup();
+                        SwingUtilities.invokeLater(rate::release);
+                    }
+            );
             news.start(change -> SwingUtilities.invokeLater(() -> applyNewsChange(change)));
+            news.setEarningsSpeed(speed);
         } else {
             news.resume();
         }
-        // 금리 이벤트와 뉴스 시스템 연결
+        // 금리 발표 창이 떠 있는 동안 뉴스/실적 타이머 정지 (게임 일시정지와는 따로 셈)
         rate.setNewsControl(
             () -> {
                 if (news != null) {
-                    news.pause();
+                    news.hold();
                 }
             },
             () -> {
                 if (news != null) {
-                    news.resume();
+                    news.release();
                 }
             }
         );
@@ -384,6 +479,7 @@ public class Main extends JFrame {
         if (news != null) news.pause();
         // 금리 발표 시간 정지
         rate.pause();
+        effects.pause();
 
         // GUI에 일시정지 메뉴 표시 요청
         gui.showPauseMenu(
@@ -406,11 +502,15 @@ public class Main extends JFrame {
         }
         if (news != null) news.pause();
         rate.pause();
+        effects.pause();
 
         // 강화는 직급별 강화 자금으로 함 (주식 거래 현금 money 와 별개)
+        // 스탯 강화와 아이템 뽑기 모두 강화 자금으로 함
         ShopDialog.show(
                 this,
                 stats,
+                inventory,
+                this::onItemGained,
                 this::refreshScreen
         );
 
@@ -436,6 +536,7 @@ public class Main extends JFrame {
         if (news != null) news.resume();
         // 금리 발표 시간 재개
         rate.resume();
+        effects.resume();
     }
 
     // 메인 메뉴로 이동
@@ -450,6 +551,7 @@ public class Main extends JFrame {
         
         if (news != null) news.pause();
         rate.pause();
+        effects.pause();
 
         // 시작 화면 표시
         setContentPane(startScreen);
@@ -458,17 +560,19 @@ public class Main extends JFrame {
     }
 
     // 주식 종목 생성
+    //id: 1, 전자 기업
+    //id: 2, 증권사(보험 포함)
     private void createStocks() {
-        stocks.add(new Stock("SS","칠성 전자", 80000));
-        stocks.add(new Stock("KT","KC 통신사", 72000));
-        stocks.add(new Stock("LG","RG 전자제품", 38000));
-        stocks.add(new Stock("NX","낙슨", 61000));
-        stocks.add(new Stock("HD","형대 자동차", 44000));
-        stocks.add(new Stock("BS","봉산은행", 53000));
-        stocks.add(new Stock("HH","일화생명", 41000));
-        stocks.add(new Stock("CP","쿠방", 65000));
-        stocks.add(new Stock("KK","가가오톡", 25000));
-        stocks.add(new Stock("NS","눙심", 35000));
+        stocks.add(new Stock("SS","칠성 전자", 80000, 1));
+        stocks.add(new Stock("KT","KC 통신사", 72000, 0));
+        stocks.add(new Stock("LG","RG 전자제품", 38000, 1));
+        stocks.add(new Stock("NX","낙슨", 61000, 0));
+        stocks.add(new Stock("HD","형대 자동차", 44000, 0));
+        stocks.add(new Stock("BS","봉산은행", 53000, 2));
+        stocks.add(new Stock("HH","일화생명", 41000, 2));
+        stocks.add(new Stock("CP","쿠방", 65000, 0));
+        stocks.add(new Stock("KK","가가오톡", 25000, 0));
+        stocks.add(new Stock("NS","눙심", 35000, 0));
     }
 
     // 종목 선택 이벤트
@@ -494,42 +598,85 @@ public class Main extends JFrame {
         	// 기본 -2% ~ +2% 랜덤 변동률. 기본 변동률 강화 스탯만큼 최대값(+)만 올라감
         	double minChange = -StatShop.BASE_CHANGE_PERCENT;
         	double maxChange = StatShop.BASE_CHANGE_PERCENT + stats.getBaseMaxBonus();
+        	// 화분, 키캡키링: 최소 기본 변동률 -1%
+        	if (effects.isActive(ItemType.POT) || effects.isActive(ItemType.KEYCAP_KEYRING)) {
+        	    minChange = -1.0;
+        	}
+        	// 키캡키링: 최대 기본 변동률도 1%
+        	if (effects.isActive(ItemType.KEYCAP_KEYRING)) {
+        	    maxChange = 1.0;
+        	}
         	double changeRate = minChange + random.nextDouble() * (maxChange - minChange);
-        	// 뉴스 효과가 아직 지속 중인지 확인
+        	// 네잎클로버: 기본 변동률 2배
+        	if (effects.isActive(ItemType.FOUR_LEAF_CLOVER)) {
+        	    changeRate *= 2;
+        	}
+        	// 뉴스 효과가 아직 지속 중인지 확인 (갱신 횟수로 셈)
         	double newsChange = 0;
-        	if (System.currentTimeMillis() < stock.newsEndTime) {
+        	if (stock.newsTicksLeft > 0) {
         	    newsChange = stock.newsChange;
+        	    stock.newsTicksLeft--;
         	}
         	newsChange = (random.nextDouble() * newsChange);
         	// 금리 변동률 강화 스탯만큼 금리 효과가 커짐 (+, - 모두)
         	double rateChange = rate.getRateChange() * stats.getRateMultiplier();
         	double totalChange = changeRate + newsChange + rateChange;
-        	// 주가 변동
-        	stock.price *= (1 + totalChange / 100.0);
-
-            // 주가가 100원 아래로 내려가지 않도록 제한
-            stock.price = Math.max(100, Math.round(stock.price));
-            // 현재 가격 기록
-            stock.priceHistory.add(stock.price);
-            // 최근 60개 가격만 유지
-            if (stock.priceHistory.size() > MAX_HISTORY) {
-                stock.priceHistory.remove(0);
-            }
-            // 최근 가격 평균 계산
-            double sum = 0;
-            for (double price : stock.priceHistory) {
-                sum += price;
-            }
-            double average =
-                    sum / stock.priceHistory.size();
-            // 현재 가격과 평균 가격의 차이를 백분율로 계산
-            stock.changeRate =
-                    ((stock.price - average) / average) * 100.0;
+        	// 소주: 모든 변동률 3배
+        	if (effects.isActive(ItemType.SOJU)) {
+        	    totalChange *= 3;
+        	}
+        	// 인형: 모든 변동률 반대
+        	if (effects.isActive(ItemType.TEDDY_BEAR)) {
+        	    totalChange = -totalChange;
+        	}
+        	// 빨간약: 떨어지지 않음 / 파란약: 오르지 않음
+        	if (effects.isActive(ItemType.RED_PILL)) {
+        	    totalChange = Math.max(0, totalChange);
+        	}
+        	if (effects.isActive(ItemType.BLUE_PILL)) {
+        	    totalChange = Math.min(0, totalChange);
+        	}
+        	// 주가 변동 + 기록
+        	setStockPrice(stock, stock.price * (1 + totalChange / 100.0));
         }
+    }
+
+    // 주가를 바꾸고 기록함 (100원 아래로는 안 내려감)
+    private void setStockPrice(Stock stock, double newPrice) {
+        stock.price = Math.max(100, Math.round(newPrice));
+        // 현재 가격 기록
+        stock.priceHistory.add(stock.price);
+        // 최근 60개 가격만 유지
+        if (stock.priceHistory.size() > MAX_HISTORY) {
+            stock.priceHistory.remove(0);
+        }
+        updateChangeRate(stock);
+    }
+
+    // 현재 가격과 최근 가격 평균의 차이를 백분율로 계산
+    private void updateChangeRate(Stock stock) {
+        double average = historyAverage(stock);
+        stock.changeRate = ((stock.price - average) / average) * 100.0;
+    }
+
+    // 최근 가격(최대 60개) 평균
+    private double historyAverage(Stock stock) {
+        double sum = 0;
+        for (double price : stock.priceHistory) {
+            sum += price;
+        }
+        return sum / stock.priceHistory.size();
     }
 
     // 실적 발표 / 금리 변동까지 남은 시간 표시 갱신
     private void refreshCountdown() {
+        // 지속 아이템 효과 확인 (끝났으면 멈춰 둔 뉴스/금리/실적 다시 흐르게)
+        updateItemEffects();
+        // 금리 발표 확인도 여기서 자주(0.25초마다) 함: 다른 팝업이 닫히자마자 바로 차례를 받을 수 있도록
+        // (일시정지 중이거나 다른 팝업이 떠 있으면 Rate 안에서 알아서 넘어감)
+        if (gameStarted) {
+            rate.checkRate(getStockChangeRates(), this);
+        }
         long earningsMillis = (news != null) ? news.getEarningsRemainingMillis() : -1;
         // 게임을 한 번도 시작하지 않았으면 금리 시간도 --:-- 로 표시
         long rateMillis = newsStarted ? rate.getRemainingMillis() : -1;
@@ -578,23 +725,29 @@ public class Main extends JFrame {
 
     // 주식 매수
     private void buyStock(int quantity) {
+        // 독수리 타법: 1주씩만
+        if (inventory.has(ItemType.EAGLE_TYPING)) {
+            quantity = 1;
+        }
+        // 1주 구매 비용 (독수리 타법, 0.5배속이면 2배씩)
+        double unitCost = selectedStock.price * tradeMultiplier();
         // 구매에 필요한 금액
-        double totalPrice = selectedStock.price * quantity;
+        double totalPrice = unitCost * quantity;
         // 보유 현금 확인
         if (money < totalPrice) {
-            int i = (int) (money / selectedStock.price);
+            int i = (int) (money / unitCost);
             if (i < 1) {
                 return;
             }
             quantity = i;
-            totalPrice = i * selectedStock.price;
+            totalPrice = i * unitCost;
         }
-        // 기존 보유 주식의 총 매수 금액
+        // 기존 보유 주식의 총 매수 금액 (평균 매수가는 시장 가격 기준으로 기록)
         double oldTotal =
                 selectedStock.averageBuyPrice
                         * selectedStock.ownedShares;
         // 기존 주식과 새로 구매하는 주식의 금액 합산
-        double newTotal = oldTotal + totalPrice;
+        double newTotal = oldTotal + selectedStock.price * quantity;
         // 보유 현금 차감
         money -= totalPrice;
         // 보유 주식 수량 증가
@@ -608,6 +761,10 @@ public class Main extends JFrame {
 
     // 주식 매도
     private void sellStock(int quantity) {
+        // 독수리 타법: 1주씩만
+        if (inventory.has(ItemType.EAGLE_TYPING)) {
+            quantity = 1;
+        }
         // 보유 수량 확인
         if (selectedStock.ownedShares < quantity) {
             if (selectedStock.ownedShares == 0) {
@@ -616,9 +773,9 @@ public class Main extends JFrame {
             // 보유한만큼 매도
             quantity = selectedStock.ownedShares;
         }
-        // 판매 금액 계산
+        // 판매 금액 계산 (독수리 타법, 0.5배속이면 2배씩)
         double totalPrice =
-                selectedStock.price * quantity;
+                selectedStock.price * quantity * tradeMultiplier();
         // 현금 증가
         money += totalPrice;
         // 보유 주식 수량 감소
@@ -638,31 +795,359 @@ public class Main extends JFrame {
     // 총 재산 계산
     private double calculateTotalAsset() {
         double total = money;
-        // 모든 종목의 보유 주식 가치 계산
+        // 모든 종목의 보유 주식 가치 계산 (팔 때 받는 금액 기준)
         for (Stock stock : stocks) {
-            total += stock.price * stock.ownedShares;
+            total += stock.price * stock.ownedShares * tradeMultiplier();
         }
         return total;
+    }
+
+    // 매수 비용 / 매도 금액 배수: 독수리 타법 2배, 0.5배속 2배 (둘 다 있으면 4배)
+    private double tradeMultiplier() {
+        double multiplier = 1;
+        if (inventory.has(ItemType.EAGLE_TYPING)) multiplier *= 2;
+        if (inventory.has(ItemType.SPEED_HALF)) multiplier *= 2;
+        return multiplier;
+    }
+
+    // ===================== 아이템 =====================
+
+    // 상점에서 아이템을 뽑았을 때: 유지 아이템은 바로 효과 적용
+    private void onItemGained(ItemType item) {
+        applyPermanentItems();
+        gui.getItemBar().refresh();
+    }
+
+    // 유지 아이템 효과 반영: 게임 속도(2배속/0.5배속), 독수리 타법(10주/100주 버튼 막기)
+    private void applyPermanentItems() {
+        double newSpeed = 1.0;
+        if (inventory.has(ItemType.SPEED_2X)) newSpeed = 2.0;
+        if (inventory.has(ItemType.SPEED_HALF)) newSpeed = 0.5;
+        setGameSpeed(newSpeed);
+        gui.setBulkTradeEnabled(!inventory.has(ItemType.EAGLE_TYPING));
+    }
+
+    // 현재 속도에서의 주가 갱신 간격(ms)
+    private int marketDelay() {
+        return (int) Math.round(UPDATE_INTERVAL / speed);
+    }
+
+    // 게임 속도 변경: 주가 갱신 간격, 금리 발표 간격, 실적 발표 간격 (뉴스 간격은 그대로)
+    private void setGameSpeed(double newSpeed) {
+        if (newSpeed == speed) {
+            return;
+        }
+        speed = newSpeed;
+        if (marketTimer != null) {
+            marketTimer.setDelay(marketDelay());
+            marketTimer.setInitialDelay(marketDelay());
+        }
+        rate.setSpeed(speed);
+        if (news != null) news.setEarningsSpeed(speed);
+    }
+
+    // 게임오버: 아이템, 아이템 효과, 속도 모두 처음으로
+    private void resetItems() {
+        inventory.reset();
+        effects.clear();
+        releaseAllHolds();
+        applyPermanentItems();
+        gui.setBlind(false);
+        gui.getItemBar().refresh();
+    }
+
+    // 지속 효과 시작. 뉴스/금리/실적을 멈추는 아이템(스톱워치, 소주, 빨간약, 파란약)이면 멈춤도 같이 걺
+    private void startEffect(ItemType item, boolean holdEvents) {
+        effects.start(item);
+        if (holdEvents && holdingEffects.add(item)) {
+            if (news != null) news.hold();
+            rate.hold();
+        }
+    }
+
+    // 0.25초마다: 끝난 효과가 걸어 둔 멈춤을 풀고, 소주 가림막과 아이템 칸 갱신
+    private void updateItemEffects() {
+        for (ItemType item : EnumSet.copyOf(holdingEffects)) {
+            if (!effects.isActive(item)) {
+                holdingEffects.remove(item);
+                if (news != null) news.release();
+                rate.release();
+            }
+        }
+        boolean drunk = effects.isActive(ItemType.SOJU);
+        if (gui.isBlind() != drunk) {
+            gui.setBlind(drunk);
+            refreshScreen();
+        }
+        gui.getItemBar().refresh();
+    }
+
+    // 걸어 둔 멈춤 전부 풀기
+    private void releaseAllHolds() {
+        for (int i = 0; i < holdingEffects.size(); i++) {
+            if (news != null) news.release();
+            rate.release();
+        }
+        holdingEffects.clear();
+    }
+
+    // 아이템 칸 우클릭: 1회용 아이템 사용
+    private void useItem(ItemType item) {
+        ItemBar bar = gui.getItemBar();
+        if (!gameStarted || !inventory.has(item)) {
+            return;
+        }
+        if (item.isPermanent()) {
+            bar.showMessage(item.getDisplayName() + ": 가지고 있는 동안 계속 적용됩니다.");
+            return;
+        }
+        if (inventory.isUsed(item)) {
+            bar.showMessage("이미 사용한 아이템입니다.");
+            return;
+        }
+        if (item.getKind() == ItemType.Kind.AUTO) {
+            bar.showMessage(item.getDisplayName() + "은(는) 게임 오버 직전에 자동으로 사용됩니다.");
+            return;
+        }
+        // 효과 적용. null 이면 이번엔 사용하지 않음 (안내 문구는 applyItem 안에서 띄움)
+        String result = applyItem(item);
+        if (result == null) {
+            return;
+        }
+        inventory.markUsed(item);
+        bar.showMessage(result);
+        bar.refresh();
+        refreshScreen();
+    }
+
+    // 아이템별 효과. 사용했으면 안내 문구, 사용하지 않았으면 null
+    private String applyItem(ItemType item) {
+        ItemBar bar = gui.getItemBar();
+        String name = item.getDisplayName();
+        switch (item) {
+            case COFFEE:
+                setStockPrice(selectedStock, selectedStock.price * 1.02);
+                return name + ": " + selectedStock.name + " +2%";
+            case TROJAN_HORSE:
+                setStockPrice(selectedStock, selectedStock.price * 0.95);
+                return name + ": " + selectedStock.name + " -5%";
+            case FLIPPER:
+                flipAllStocks();
+                return name + ": 모든 주식이 뒤집혔습니다!";
+            case BLACK_CARD:
+                addFreeShares(selectedStock, 10);
+                return name + ": " + selectedStock.name + " +10주";
+            case FRUIT_BASKET:
+                for (Stock stock : stocks) {
+                    addFreeShares(stock, 10);
+                }
+                return name + ": 모든 주식 +10주";
+            case PERFUME: {
+                // 10회 변동하기 전 가격 (기록이 모자라면 가장 오래된 가격)
+                int index = Math.max(0, selectedStock.priceHistory.size() - 1 - 10);
+                setStockPrice(selectedStock, selectedStock.priceHistory.get(index));
+                return name + ": " + selectedStock.name + "이(가) 10회 전 가격으로 돌아갔습니다.";
+            }
+            case CREAM_BREAD:
+            case PINEAPPLE_PIZZA:
+                return name + ": " + item.getDescription();
+            case RESIGNATION:
+                if (rank == 0) {
+                    bar.showMessage("이미 사원입니다.");
+                    return null;
+                }
+                resign();
+                return name + ": 사원으로 돌아갔습니다.";
+            case BITCOIN:
+                return playBitcoin();
+            case CHATGPT:
+                return showNextNews();
+            case FOUR_LEAF_CLOVER:
+            case POT:
+            case KEYCAP_KEYRING:
+            case TEDDY_BEAR:
+                startEffect(item, false);
+                return name + ": " + (item.getDurationMillis() / 1000) + "초간 효과 적용";
+            case STOPWATCH:
+                startEffect(item, true);
+                return name + ": 5초간 시간이 멈춥니다.";
+            case SOJU:
+                startEffect(item, true);
+                gui.setBlind(true);
+                return name + ": 10초간 변동률 3배!";
+            case RED_PILL:
+            case BLUE_PILL: {
+                ItemType other = (item == ItemType.RED_PILL) ? ItemType.BLUE_PILL : ItemType.RED_PILL;
+                if (effects.isActive(other)) {
+                    bar.showMessage(other.getDisplayName() + " 효과가 끝난 뒤에 사용할 수 있습니다.");
+                    return null;
+                }
+                startEffect(item, true);
+                return name + ": 10초간 주식이 " + (item == ItemType.RED_PILL ? "떨어지지" : "오르지") + " 않습니다.";
+            }
+            case GINKGO_LEAF:
+                if (!rate.triggerNow()) {
+                    bar.showMessage("이미 금리 발표 중입니다.");
+                    return null;
+                }
+                return name + ": 금리가 발표됩니다!";
+            case MAPLE_SYRUP:
+                if (news == null) {
+                    return null;
+                }
+                news.triggerEarningsNow();
+                return name + ": 실적이 발표됩니다!";
+            default:
+                return null;
+        }
+    }
+
+    // 황금 뒤집개: 모든 주식의 최근 기록을 평균 기준으로 위아래 반전
+    private void flipAllStocks() {
+        for (Stock stock : stocks) {
+            double average = historyAverage(stock);
+            for (int i = 0; i < stock.priceHistory.size(); i++) {
+                double flipped = Math.max(100, Math.round(2 * average - stock.priceHistory.get(i)));
+                stock.priceHistory.set(i, flipped);
+            }
+            stock.price = stock.priceHistory.get(stock.priceHistory.size() - 1);
+            updateChangeRate(stock);
+        }
+    }
+
+    // 공짜 주식 추가 (블랙카드, 과일바구니). 돈을 안 냈으므로 평균 매수가는 그만큼 내려감
+    private void addFreeShares(Stock stock, int count) {
+        double paid = stock.averageBuyPrice * stock.ownedShares;
+        stock.ownedShares += count;
+        stock.averageBuyPrice = paid / stock.ownedShares;
+    }
+
+    // 보유 주식 전부 정리하고 주가 기록 초기화 (승진, 게임오버, 사직서)
+    private void clearHoldings() {
+        for (Stock stock : stocks) {
+            stock.ownedShares = 0;
+            stock.averageBuyPrice = 0;
+            stock.priceHistory.clear();
+            stock.priceHistory.add(stock.price);
+            updateChangeRate(stock);
+        }
+    }
+
+    // 사직서: 사원으로. 아이템, 스탯 강화, 남은 강화 자금은 그대로. 주식과 현금은 사원 시작 상태로
+    private void resign() {
+        rank = 0;
+        copyStart = startMoney;
+        copyTarget = targetMoney;
+        copyOver = overMoney;
+        clearHoldings();
+        money = startMoney;
+        refreshScreen();
+    }
+
+    // 게임을 잠깐 멈추고 창(입력/안내)을 띄운 뒤 다시 이어감
+    private void runPaused(Runnable dialogs) {
+        if (!gameStarted) {
+            dialogs.run();
+            return;
+        }
+        gameStarted = false;
+        if (marketTimer != null) {
+            marketTimer.stop();
+        }
+        if (news != null) news.pause();
+        rate.pause();
+        effects.pause();
+        try {
+            dialogs.run();
+        } finally {
+            resumeGame();
+        }
+    }
+
+    // 비트코인: 최대 100만원(보유 현금 이내)을 걸고 50% 확률로 2배 / 전부 잃음. 취소하면 사용 안 함
+    private String playBitcoin() {
+        long max = (long) Math.min(1_000_000, Math.floor(money));
+        if (max < 1) {
+            gui.getItemBar().showMessage("걸 수 있는 현금이 없습니다.");
+            return null;
+        }
+        final String[] result = { null };
+        runPaused(() -> {
+            while (true) {
+                String input = JOptionPane.showInputDialog(this,
+                        String.format("얼마를 걸까요? (1원 ~ %,d원)%n50%% 확률로 2배로 돌려받거나, 모두 잃습니다.", max),
+                        "비트코인", JOptionPane.QUESTION_MESSAGE);
+                if (input == null) {
+                    return; // 취소: 아이템을 쓰지 않음
+                }
+                long bet;
+                try {
+                    bet = Long.parseLong(input.replace(",", "").replace("원", "").trim());
+                } catch (NumberFormatException e) {
+                    JOptionPane.showMessageDialog(this, "숫자만 입력해 주세요.", "비트코인", JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                if (bet < 1 || bet > max) {
+                    JOptionPane.showMessageDialog(this, String.format("1원 ~ %,d원 사이로 입력해 주세요.", max),
+                            "비트코인", JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                result[0] = resolveBitcoin(bet, random.nextBoolean());
+                JOptionPane.showMessageDialog(this, result[0], "비트코인", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+        });
+        return result[0];
+    }
+
+    // 비트코인 결과 반영
+    private String resolveBitcoin(long bet, boolean win) {
+        if (win) {
+            money += bet;
+            return String.format("비트코인 떡상! %,d원을 돌려받았습니다. (+%,d원)", bet * 2, bet);
+        }
+        money -= bet;
+        return String.format("비트코인 떡락... %,d원을 모두 잃었습니다.", bet);
+    }
+
+    // 챗지피티: 다음에 뜰 뉴스를 미리 보여줌 (다음 뉴스는 이 기사 그대로 뜸)
+    private String showNextNews() {
+        if (news == null) {
+            return null;
+        }
+        NewsArticle next = news.peekNextNews();
+        long remain = news.getNewsRemainingMillis();
+        String when = remain >= 0 ? String.format("약 %d초 뒤에 뜹니다.", (remain + 999) / 1000) : "지금 뉴스가 닫히면 다음으로 뜹니다.";
+        String body = next.getBody().replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>");
+        String html = "<html><body style='width:360px'>"
+                + "<b>다음 뉴스를 알려드릴게요!</b> (" + when + ")<br><br>"
+                + "<b style='font-size:13px'>" + next.getTitle().replace("<", "&lt;") + "</b><br><br>"
+                + body + "</body></html>";
+        Icon icon = new ImageIcon(ItemBar.loadImage(ItemType.CHATGPT.getImageKey()).getScaledInstance(64, 64, java.awt.Image.SCALE_SMOOTH));
+        runPaused(() -> JOptionPane.showMessageDialog(this, html, "챗지피티", JOptionPane.INFORMATION_MESSAGE, icon));
+        return ItemType.CHATGPT.getDisplayName() + ": 다음 뉴스를 미리 봤습니다.";
     }
 
     // 주식 데이터 클래스
     private static class Stock {
         private final String stockCode;
         private final String name;
+        private final int id; // 기업 코드
         private double price; // 주식 가격
         private double changeRate; // 변동률
         private int ownedShares = 0; // 보유 주식 수
         private double averageBuyPrice = 0; // 1주 평균 매수가
         private double newsChange = 0; // 뉴스 변동률
-        private long newsEndTime = 0; // 뉴스 지속시간
+        private int newsTicksLeft = 0; // 뉴스 효과가 남은 주가 갱신 횟수
 
         private final List<Double> priceHistory =
                 new ArrayList<>();
 
-        private Stock(String stockCode, String name, double initialPrice) { // 생성자
+        private Stock(String stockCode, String name, double initialPrice, int id) { // 생성자
             this.stockCode = stockCode;
             this.name = name;
             this.price = initialPrice;
+            this.id = id;
             this.changeRate = 0.0;
             priceHistory.add(initialPrice);
         }

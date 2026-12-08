@@ -3,11 +3,15 @@ package GUIPack;
 import javax.swing.*;
 import java.awt.*;
 
+import java.util.function.Consumer;
+
+import Item.ItemInventory;
+import Item.ItemType;
 import Store.StatShop;
 
-// 스탯 상점 창. 열려 있는 동안 게임은 멈춰 있음(Main 에서 처리). 닫으면 호출한 쪽에서 게임을 이어감.
-// 강화는 주식 거래 현금이 아니라 직급별로 받는 "강화 자금"으로 함.
-// (아이템은 개편 예정이라 잠시 빼 둠. 아이템 상점 로직은 Store.ItemShop 에 그대로 남아 있음)
+// 상점 창. 열려 있는 동안 게임은 멈춰 있음(Main 에서 처리). 닫으면 호출한 쪽에서 게임을 이어감.
+// 화면 2개: 스탯 강화 / 아이템 뽑기(자판기). 아래 버튼으로 오감.
+// 강화와 뽑기 모두 주식 거래 현금이 아니라 직급별로 받는 "강화 자금"으로 함.
 public class ShopDialog {
 
     private final JDialog dialog;
@@ -17,8 +21,21 @@ public class ShopDialog {
     private final JLabel moneyLabel = new JLabel();
     private final JLabel messageLabel = new JLabel(" ");
     private final JPanel listPanel = new JPanel();
+    private final JLabel titleLabel = new JLabel();
+    private final JLabel subtitleLabel = new JLabel();
+    private final CardLayout cards = new CardLayout();
+    private final JPanel cardPanel = new JPanel(cards);
+    private final JButton switchButton = new JButton();
+    private final VendingMachinePanel vendingPanel;
+    private boolean showingVending = false;
 
-    private ShopDialog(Window owner, StatShop shop, Runnable onChange) {
+    private static final String STATS_SUBTITLE =
+            "스탯마다 최대 " + StatShop.MAX_LEVEL + "번까지 강화할 수 있습니다. 강화 자금은 주식 거래 돈과 별개입니다.";
+    private static final String VENDING_SUBTITLE =
+            "아직 안 나온 아이템 중 하나가 랜덤으로 나옵니다. 같은 아이템은 다시 나오지 않습니다.";
+
+    private ShopDialog(Window owner, StatShop shop, ItemInventory inventory,
+                       Consumer<ItemType> onItemGained, Runnable onChange) {
         this.shop = shop;
         this.onChange = onChange;
 
@@ -28,9 +45,9 @@ public class ShopDialog {
         JPanel root = new JPanel(new BorderLayout(10, 10));
         root.setBorder(BorderFactory.createEmptyBorder(20, 25, 20, 25));
 
-        JLabel title = new JLabel("스탯 상점");
+        JLabel title = titleLabel;
         title.setFont(new Font("SansSerif", Font.BOLD, 24));
-        JLabel subtitle = new JLabel("스탯마다 최대 " + StatShop.MAX_LEVEL + "번까지 강화할 수 있습니다. 강화 자금은 주식 거래 돈과 별개입니다.");
+        JLabel subtitle = subtitleLabel;
         subtitle.setFont(new Font("SansSerif", Font.PLAIN, 13));
         subtitle.setForeground(Color.DARK_GRAY);
         moneyLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
@@ -50,30 +67,79 @@ public class ShopDialog {
         root.add(top, BorderLayout.NORTH);
 
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
-        root.add(listPanel, BorderLayout.CENTER);
+        // 아이템 뽑기 화면 (강화 자금을 같이 씀)
+        vendingPanel = new VendingMachinePanel(
+                inventory,
+                shop,
+                item -> {
+                    onItemGained.accept(item);
+                    onChange.run();
+                },
+                text -> messageLabel.setText(text),
+                () -> moneyLabel.setText(String.format("강화 자금 : %,d원", shop.getFunds())));
+        cardPanel.add(listPanel, "stats");
+        cardPanel.add(vendingPanel, "vending");
+        root.add(cardPanel, BorderLayout.CENTER);
 
         messageLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
         JButton close = new JButton("닫기");
         close.addActionListener(e -> dialog.dispose());
+        // 스탯 강화 <-> 아이템 뽑기 화면 이동
+        switchButton.setFont(new Font("SansSerif", Font.BOLD, 13));
+        switchButton.addActionListener(e -> showScreen(!showingVending));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.add(switchButton);
+        buttons.add(close);
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.add(messageLabel, BorderLayout.CENTER);
-        bottom.add(close, BorderLayout.EAST);
+        bottom.add(buttons, BorderLayout.EAST);
         root.add(bottom, BorderLayout.SOUTH);
+        showScreen(false);
 
         dialog.setContentPane(root);
         dialog.getRootPane().registerKeyboardAction(
                 e -> dialog.dispose(),
                 KeyStroke.getKeyStroke("ESCAPE"),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
+        // 관리자 모드(테스트용): F1 을 누르면 강화 자금이 9999999999999999원
+        dialog.getRootPane().registerKeyboardAction(
+                e -> {
+                    shop.setAdminFunds();
+                    moneyLabel.setText(String.format("강화 자금 : %,d원", shop.getFunds()));
+                    messageLabel.setText("관리자 모드: 강화 자금을 채웠습니다.");
+                    vendingPanel.refresh();
+                    if (!showingVending) refresh();
+                },
+                KeyStroke.getKeyStroke("F1"),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         refresh();
-        dialog.setSize(620, 640);
+        // 내용 크기에 맞춘 뒤 위아래로 여유를 조금 더 줌 (폰트에 따라 아래가 잘리지 않도록)
+        dialog.pack();
+        dialog.setSize(Math.max(620, dialog.getWidth()), dialog.getHeight() + 40);
         dialog.setLocationRelativeTo(owner);
     }
 
     // 상점 창을 열고, 닫힐 때까지 기다림(모달)
-    public static void show(Window owner, StatShop shop, Runnable onChange) {
-        new ShopDialog(owner, shop, onChange).dialog.setVisible(true);
+    // onItemGained: 아이템을 뽑았을 때 (유지 아이템 효과 적용 등), onChange: 메인 화면 갱신
+    public static void show(Window owner, StatShop shop, ItemInventory inventory,
+                            Consumer<ItemType> onItemGained, Runnable onChange) {
+        new ShopDialog(owner, shop, inventory, onItemGained, onChange).dialog.setVisible(true);
+    }
+
+    // 화면 전환: 스탯 강화 / 아이템 뽑기
+    private void showScreen(boolean vending) {
+        showingVending = vending;
+        cards.show(cardPanel, vending ? "vending" : "stats");
+        titleLabel.setText(vending ? "아이템 뽑기" : "스탯 상점");
+        subtitleLabel.setText(vending ? VENDING_SUBTITLE : STATS_SUBTITLE);
+        switchButton.setText(vending ? "◀ 스탯 강화" : "아이템 뽑기 ▶");
+        messageLabel.setText(" ");
+        if (vending) {
+            vendingPanel.refresh();
+        } else {
+            refresh();
+        }
     }
 
     // 강화 자금과 스탯 목록을 다시 그림
