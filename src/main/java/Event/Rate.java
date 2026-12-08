@@ -22,6 +22,8 @@ public class Rate {
     
     // 마지막 금리 발표 창을 닫은 시간
     private long lastRateTime = System.currentTimeMillis();
+    // 일시정지한 시각 (0 이면 진행 중). 게임 시작 전에는 시간이 흐르지 않도록 멈춘 상태로 시작
+    private long pausedAt = lastRateTime;
     // 금리 발표 창
     private JDialog rateDialog;
     
@@ -31,9 +33,48 @@ public class Rate {
         resumeNews = resume;
     }
 
+    // 일시정지: 다음 금리 발표까지 남은 시간과 금리 효과 시간을 멈춤 (메뉴, 상점, 승진 화면 등)
+    public void pause() {
+        if (pausedAt == 0) {
+            pausedAt = System.currentTimeMillis();
+        }
+    }
+
+    // 재개: 멈춰 있던 시간만큼 기준 시각을 뒤로 밀어서, 남은 시간부터 이어서 흐름
+    public void resume() {
+        if (pausedAt == 0) {
+            return;
+        }
+        long pausedFor = System.currentTimeMillis() - pausedAt;
+        lastRateTime += pausedFor;
+        if (rateEndTime > pausedAt) {
+            rateEndTime += pausedFor; // 금리 효과가 남아 있었다면 남은 만큼 이어서 적용
+        }
+        pausedAt = 0;
+    }
+
+    // 금리 발표 창이 떠 있는 중인지
+    public boolean isAnnouncing() {
+        return rateDialog != null && rateDialog.isDisplayable();
+    }
+
+    // 다음 금리 발표까지 남은 시간(ms). 화면 카운트다운용. 일시정지 중에는 멈춘 값. 발표 창이 떠 있는 동안은 0
+    public long getRemainingMillis() {
+        if (isAnnouncing()) {
+            return 0;
+        }
+        long now = (pausedAt != 0) ? pausedAt : System.currentTimeMillis();
+        return Math.max(0, INTERVAL * 1000L - (now - lastRateTime));
+    }
+
     // 금리 발표 확인
     public void checkRate(List<Double> changeRates, Component parent) {
         long currentTime = System.currentTimeMillis();
+
+        // 일시정지 중이면 발표하지 않음
+        if (pausedAt != 0) {
+            return;
+        }
 
         // 이미 발표 창이 열려 있다면 중복 발표 방지
         if (rateDialog != null && rateDialog.isDisplayable()) {
@@ -105,7 +146,7 @@ public class Rate {
         rateDialog.addWindowListener(new WindowAdapter() {
             public void windowClosed(WindowEvent e) {
             	resumeNews.run(); // 뉴스 재개
-                lastRateTime = System.currentTimeMillis(); // 다음 발표까지 대기
+                lastRateTime = (pausedAt != 0) ? pausedAt : System.currentTimeMillis(); // 다음 발표까지 대기 (일시정지 중에 닫았으면 멈춘 시각 기준)
                 rateDialog = null;
             }
         });
@@ -115,8 +156,9 @@ public class Rate {
     // 현재 금리 변동률 반환
     public double getRateChange() {
 
-        // 적용 시간이 지났다면 금리 변동률 초기화
-        if (System.currentTimeMillis() >= rateEndTime) {
+        // 적용 시간이 지났다면 금리 변동률 초기화 (일시정지 중에는 멈춘 시각 기준)
+        long now = (pausedAt != 0) ? pausedAt : System.currentTimeMillis();
+        if (now >= rateEndTime) {
             rateChange = 0;
         }
 
