@@ -10,7 +10,7 @@ import java.util.Random;
 import Item.*;
 import Event.*;
 import GUIPack.*;
-import Store.ItemShop;
+import Store.StatShop;
 import News.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,6 +31,8 @@ public class Main extends JFrame {
 
     // 주식 시장 타이머
     private Timer marketTimer;
+    // 실적 발표 / 금리 변동까지 남은 시간 표시용 타이머 (화면 표시만 함)
+    private Timer countdownTimer;
 
     // 게임 시작 여부
     private boolean gameStarted = false;
@@ -47,8 +49,8 @@ public class Main extends JFrame {
     private News news; // 뉴스 시스템
     // 아이템 관리 객체
     private ItemManager items;
-    // 아이템 상점
-    private ItemShop shop;
+    // 스탯 상점 (아이템은 개편 예정이라 상점에서 잠시 뺌)
+    private StatShop stats;
 
     //초기 자금
     private double startMoney = loadStartMoney();
@@ -76,9 +78,13 @@ public class Main extends JFrame {
     private GUI gui;
 
     public void applyNewsChange(PriceChange change) { // 뉴스 변동률
+        // 실적 발표인지 일반 뉴스인지에 따라 스탯 강화 배수 적용 (+, - 모두 커짐)
+        double multiplier = change.isEarnings()
+                ? stats.getEarningsMultiplier()
+                : stats.getNewsMultiplier();
         for (Stock stock : stocks) {
             if (change.getStockCodes().contains(stock.stockCode)) {
-                stock.newsChange = change.getChangePercent(stock.stockCode);
+                stock.newsChange = change.getChangePercent(stock.stockCode) * multiplier;
                 stock.newsEndTime = System.currentTimeMillis() + 20000; // 20초 지속
             }
         }
@@ -113,7 +119,9 @@ public class Main extends JFrame {
         items = new ItemManager();
         items.register(new four_leaf_clover());
         items.register(new ice_americano());
-        shop = new ItemShop(items);
+        // 스탯 상점. 사원 강화 자금으로 시작
+        stats = new StatShop();
+        stats.setFundsForRank(rank);
 
         // 첫 번째 종목 선택
         selectedStock = stocks.get(0);
@@ -163,6 +171,10 @@ public class Main extends JFrame {
 
         // 처음 화면 정보 표시
         refreshScreen();   
+
+        // 남은 시간 표시: 0.25초마다 화면만 갱신 (일시정지 중에는 각 시스템이 남은 시간을 멈춰 두므로 숫자도 멈춤)
+        countdownTimer = new Timer(250, e -> refreshCountdown());
+        countdownTimer.start();
         
     }
     
@@ -172,13 +184,16 @@ public class Main extends JFrame {
         if (money >= copyTarget) {
             // 더 이상 직급이 없다면 엔딩
             if (rank >= rankNames.length - 1) {
-            	endingScreen = new Ending();
-                setContentPane(endingScreen);
+                showEnding();
+                // 엔딩이면 승진 처리를 하지 않고 바로 끝냄 (rank++ 로 rankNames 범위를 벗어나는 크래시 방지)
+                return;
             }
             // 직급 상승
             rank++;
             // 승진한 직급 이름을 미리 저장
             String newRank = rankNames[rank];
+            // 강화 단계는 유지하고, 강화 자금만 새 직급 금액으로 다시 채움
+            stats.setFundsForRank(rank);
             // 시작 금액을 2배로 증가
             copyStart *= 2;
             // 다음 목표 금액을 2배로 증가
@@ -202,10 +217,33 @@ public class Main extends JFrame {
                 marketTimer.stop();
             }
             if (news != null) news.pause();
+            rate.pause();
             // 승진 창 표시
             promotion = new Promotion(this::resumeGame, newRank);
             setContentPane(promotion);
         }
+    }
+
+    // 엔딩: 모든 타이머와 뉴스를 완전히 멈추고 엔딩 화면 표시
+    private void showEnding() {
+        gameStarted = false;
+        // 주식 시장 정지
+        if (marketTimer != null) {
+            marketTimer.stop();
+        }
+        // 남은 시간 표시 정지
+        if (countdownTimer != null) {
+            countdownTimer.stop();
+        }
+        // 뉴스, 실적 발표 완전 정지 (엔딩 화면 위에 뉴스창이 뜨지 않도록)
+        if (news != null) news.stop();
+        // 금리 발표 정지
+        rate.pause();
+        // 엔딩 화면 표시
+        endingScreen = new Ending();
+        setContentPane(endingScreen);
+        revalidate();
+        repaint();
     }
     
     // 게임오버 조건 확인
@@ -218,6 +256,7 @@ public class Main extends JFrame {
                 marketTimer.stop();
             }
             if (news != null) news.pause();
+            rate.pause();
             // 직급 초기화
             rank = 0;
             open = false;
@@ -234,8 +273,8 @@ public class Main extends JFrame {
             	stock.priceHistory.clear(); 
             	stock.priceHistory.add(stock.price);
             }
-            // 구매한 아이템 초기화
-            shop.resetAll();
+            // 강화한 스탯과 강화 자금 초기화 (사원 금액으로)
+            stats.resetAll();
             // 현금을 시작 금액으로 초기화
             money = startMoney;
             // 화면 갱신
@@ -289,14 +328,19 @@ public class Main extends JFrame {
                 updateMarket(e);
                 // 승진 조건 확인
                 checkPromotion();
+                // 승진/엔딩으로 게임이 멈췄다면 이번 갱신은 여기서 끝 (멈춘 화면 위에 금리 발표창이 뜨지 않도록)
+                if (!gameStarted) return;
                 // 게임오버 확인
                 checkGameover();
+                if (!gameStarted) return;
                 // 금리 확인
                 rate.checkRate(getStockChangeRates(), this);
             });
             marketTimer.setInitialDelay(2000);
         }
         marketTimer.start();
+        // 금리 발표 시간 흐르기 시작
+        rate.resume();
 
         // 뉴스 시스템: 처음엔 시작, 메인 메뉴에서 다시 들어오면 이어서 진행
         if (!newsStarted) {
@@ -338,6 +382,8 @@ public class Main extends JFrame {
         
         // 뉴스 정지
         if (news != null) news.pause();
+        // 금리 발표 시간 정지
+        rate.pause();
 
         // GUI에 일시정지 메뉴 표시 요청
         gui.showPauseMenu(
@@ -359,28 +405,12 @@ public class Main extends JFrame {
             marketTimer.stop();
         }
         if (news != null) news.pause();
+        rate.pause();
 
+        // 강화는 직급별 강화 자금으로 함 (주식 거래 현금 money 와 별개)
         ShopDialog.show(
                 this,
-                shop,
-                () -> copyStart, // 아이템 가격은 현재 시작 자금 기준
-                new ItemShop.Wallet() {
-                    @Override
-                    public double balance() {
-                        return money;
-                    }
-
-                    // 사고 나서 총 재산이 게임오버 기준(copyOver) 이하가 되면 안 되므로 그 직전까지만 허용
-                    @Override
-                    public double spendable() {
-                        return Math.max(0, Math.min(money, calculateTotalAsset() - copyOver - 1));
-                    }
-
-                    @Override
-                    public void pay(double amount) {
-                        money -= amount;
-                    }
-                },
+                stats,
                 this::refreshScreen
         );
 
@@ -404,6 +434,8 @@ public class Main extends JFrame {
         
         // 뉴스 재개
         if (news != null) news.resume();
+        // 금리 발표 시간 재개
+        rate.resume();
     }
 
     // 메인 메뉴로 이동
@@ -417,6 +449,7 @@ public class Main extends JFrame {
         }
         
         if (news != null) news.pause();
+        rate.pause();
 
         // 시작 화면 표시
         setContentPane(startScreen);
@@ -458,15 +491,19 @@ public class Main extends JFrame {
     // 전체 주가 변동
     private void updateStocks() {
         for (Stock stock : stocks) {
-        	// -2% ~ +2% 랜덤 변동률
-        	double changeRate = (random.nextDouble() * 4) - 2;
+        	// 기본 -2% ~ +2% 랜덤 변동률. 기본 변동률 강화 스탯만큼 최대값(+)만 올라감
+        	double minChange = -StatShop.BASE_CHANGE_PERCENT;
+        	double maxChange = StatShop.BASE_CHANGE_PERCENT + stats.getBaseMaxBonus();
+        	double changeRate = minChange + random.nextDouble() * (maxChange - minChange);
         	// 뉴스 효과가 아직 지속 중인지 확인
         	double newsChange = 0;
         	if (System.currentTimeMillis() < stock.newsEndTime) {
         	    newsChange = stock.newsChange;
         	}
         	newsChange = (random.nextDouble() * newsChange);
-        	double totalChange = changeRate + newsChange + rate.getRateChange();
+        	// 금리 변동률 강화 스탯만큼 금리 효과가 커짐 (+, - 모두)
+        	double rateChange = rate.getRateChange() * stats.getRateMultiplier();
+        	double totalChange = changeRate + newsChange + rateChange;
         	// 주가 변동
         	stock.price *= (1 + totalChange / 100.0);
 
@@ -489,6 +526,14 @@ public class Main extends JFrame {
             stock.changeRate =
                     ((stock.price - average) / average) * 100.0;
         }
+    }
+
+    // 실적 발표 / 금리 변동까지 남은 시간 표시 갱신
+    private void refreshCountdown() {
+        long earningsMillis = (news != null) ? news.getEarningsRemainingMillis() : -1;
+        // 게임을 한 번도 시작하지 않았으면 금리 시간도 --:-- 로 표시
+        long rateMillis = newsStarted ? rate.getRemainingMillis() : -1;
+        gui.updateCountdown(earningsMillis, rateMillis, rate.isAnnouncing());
     }
 
     // 화면 전체 갱신
