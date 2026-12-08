@@ -20,6 +20,9 @@ public class GUI extends JPanel {
     private JLabel averagePriceLabel;
     private JLabel assetLabel;
     private JLabel targetLabel;
+    // 오른쪽 위 남은 시간 표시
+    private JLabel earningsTimeLabel;
+    private JLabel rateTimeLabel;
     private JPanel stockListPanel;
     private int selectedIndex = 0;
     private ActionListener stockSelection;    
@@ -61,7 +64,33 @@ public class GUI extends JPanel {
 
         topPanel.add(titleLabel, BorderLayout.WEST);
 
+        // 오른쪽 위: 실적 발표 / 금리 변동까지 남은 시간
+        earningsTimeLabel = new JLabel();
+        rateTimeLabel = new JLabel();
+        JPanel timePanel = new JPanel(new GridLayout(2, 1, 0, 2));
+        for (JLabel label : new JLabel[] { earningsTimeLabel, rateTimeLabel }) {
+            label.setFont(new Font("SansSerif", Font.BOLD, 14));
+            label.setHorizontalAlignment(SwingConstants.RIGHT);
+            timePanel.add(label);
+        }
+        topPanel.add(timePanel, BorderLayout.EAST);
+        updateCountdown(-1, -1, false);
+
         add(topPanel, BorderLayout.NORTH);
+    }
+
+    // 남은 시간 갱신. 남은 시간이 음수면 아직 정해지지 않은 것으로 보고 --:-- 표시.
+    // rateAnnouncing 이 true 면 금리 발표 창이 떠 있는 중이므로 "발표 중" 표시.
+    public void updateCountdown(long earningsMillis, long rateMillis, boolean rateAnnouncing) {
+        earningsTimeLabel.setText("실적 발표까지 남은 시간 : " + formatTime(earningsMillis));
+        rateTimeLabel.setText("금리 변동까지 남은 시간 : " + (rateAnnouncing ? "발표 중" : formatTime(rateMillis)));
+    }
+
+    // 밀리초 -> mm:ss (초 단위 올림. 0.5초 남았으면 00:01)
+    private static String formatTime(long millis) {
+        if (millis < 0) return "--:--";
+        long seconds = (millis + 999) / 1000;
+        return String.format("%02d:%02d", seconds / 60, seconds % 60);
     }
 
     // 좌측 패널
