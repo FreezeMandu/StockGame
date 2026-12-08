@@ -1,6 +1,5 @@
 package Store;
 
-
 //메인으로 import
 //DB 버프목록과 일치하는 메소드가 있을 경우 DB에 있는 특정 계수를 증감
 //DB 알고리즘: 버프는 DB에 고유번호(=인덱스) 로 저장됨. sqlite는 1부터 시작
@@ -16,14 +15,14 @@ public class Buff {
     float graphUp = 1.0f; // 그래프 변동 계수
     float graphDown = 1.0f; // 그래프 변동 계수
     float startCrd = 1.0f; // 시작 자금 계수
-    float endCrd = 1.0f; // 엔딩 자금 계수
+    float promotionCrd = 1.0f; // 승진 자금 계수
 
     public Runnable[] bufflist;
 
     public Buff() { //인스턴스 생성이 안된 상태라 생성자 꼼수
         bufflist = new Runnable[] {
                 this::C5000k,
-                this::lucky,
+                this::bback,
                 this::riskUp,
                 this::elect,
                 this::HRHR,
@@ -36,9 +35,9 @@ public class Buff {
         startCrd += 500000;
     }
 
-    void lucky() { //행운아, 최종 자금 +0.7
+    void bback() { //빽, 승진 필요액 -0.3
         //index = 1
-        endCrd += 0.7f;
+        promotionCrd -= 0.3f;
     }
 
     void riskUp() { //리스크 상승, 그래프 하강 +0.2

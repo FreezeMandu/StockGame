@@ -560,17 +560,19 @@ public class Main extends JFrame {
     }
 
     // 주식 종목 생성
+    //id: 1, 전자 기업
+    //id: 2, 증권사(보험 포함)
     private void createStocks() {
-        stocks.add(new Stock("SS","칠성 전자", 80000));
-        stocks.add(new Stock("KT","KC 통신사", 72000));
-        stocks.add(new Stock("LG","RG 전자제품", 38000));
-        stocks.add(new Stock("NX","낙슨", 61000));
-        stocks.add(new Stock("HD","형대 자동차", 44000));
-        stocks.add(new Stock("BS","봉산은행", 53000));
-        stocks.add(new Stock("HH","일화생명", 41000));
-        stocks.add(new Stock("CP","쿠방", 65000));
-        stocks.add(new Stock("KK","가가오톡", 25000));
-        stocks.add(new Stock("NS","눙심", 35000));
+        stocks.add(new Stock("SS","칠성 전자", 80000, 1));
+        stocks.add(new Stock("KT","KC 통신사", 72000, 0));
+        stocks.add(new Stock("LG","RG 전자제품", 38000, 1));
+        stocks.add(new Stock("NX","낙슨", 61000, 0));
+        stocks.add(new Stock("HD","형대 자동차", 44000, 0));
+        stocks.add(new Stock("BS","봉산은행", 53000, 2));
+        stocks.add(new Stock("HH","일화생명", 41000, 2));
+        stocks.add(new Stock("CP","쿠방", 65000, 0));
+        stocks.add(new Stock("KK","가가오톡", 25000, 0));
+        stocks.add(new Stock("NS","눙심", 35000, 0));
     }
 
     // 종목 선택 이벤트
@@ -1130,6 +1132,7 @@ public class Main extends JFrame {
     private static class Stock {
         private final String stockCode;
         private final String name;
+        private final int id; // 기업 코드
         private double price; // 주식 가격
         private double changeRate; // 변동률
         private int ownedShares = 0; // 보유 주식 수
@@ -1140,10 +1143,11 @@ public class Main extends JFrame {
         private final List<Double> priceHistory =
                 new ArrayList<>();
 
-        private Stock(String stockCode, String name, double initialPrice) { // 생성자
+        private Stock(String stockCode, String name, double initialPrice, int id) { // 생성자
             this.stockCode = stockCode;
             this.name = name;
             this.price = initialPrice;
+            this.id = id;
             this.changeRate = 0.0;
             priceHistory.add(initialPrice);
         }
