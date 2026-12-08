@@ -114,6 +114,24 @@ public final class StatShop {
         return Result.SUCCESS;
     }
 
+    // 관리자 모드(F1) 강화 자금. 테스트용
+    public static final long ADMIN_FUNDS = 9_999_999_999_999_999L;
+
+    // 관리자 모드(F1): 강화 자금을 ADMIN_FUNDS 로 채움. 테스트용
+    // (승진하면 새 직급 금액으로, 게임오버하면 사원 금액으로 다시 바뀜. 그때는 F1 을 한 번 더 누르면 됨)
+    public void setAdminFunds() {
+        funds = ADMIN_FUNDS;
+    }
+
+    // 강화 자금 사용 (아이템 뽑기 등). 모자라면 false 를 돌려주고 아무것도 안 함
+    public boolean spendFunds(long amount) {
+        if (amount < 0 || funds < amount) {
+            return false;
+        }
+        funds -= amount;
+        return true;
+    }
+
     // 게임오버로 처음부터 다시 시작할 때: 모든 스탯 0 단계, 강화 자금은 사원 금액으로
     public void resetAll() {
         java.util.Arrays.fill(levels, 0);
