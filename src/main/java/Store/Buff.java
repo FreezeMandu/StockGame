@@ -20,7 +20,7 @@ public class Buff {
 
     public Runnable[] bufflist;
 
-    public Buff() { //인스턴스 생성이 안된 상태라 생성자 꼼수
+    public Buff() { //생성이 안된 상태라 생성자 꼼수
         bufflist = new Runnable[] {
                 this::C5000k,
                 this::lucky,
@@ -33,7 +33,7 @@ public class Buff {
 
     void C5000k() { //기초 자금, 시작 자금 +5,000,000
         //index = 0
-        startCrd += 500000;
+        startCrd += 5000000;
     }
 
     void lucky() { //행운아, 최종 자금 +0.7
@@ -41,7 +41,7 @@ public class Buff {
         endCrd += 0.7f;
     }
 
-    void riskUp() { //리스크 상승, 그래프 하강 +0.2
+    void riskUp() { //리스크 상승, 그래프 하강 +0.3
         //index = 2
         graphDown += 0.3f;
     }
@@ -57,7 +57,7 @@ public class Buff {
         graphDown += 0.5f;
     }
 
-    void lowDefence() { //저점 방어, 그래프 하강 -0.5
+    void lowDefence() { //저점 방어, 그래프 하강 -0.4
         //index = 5
         graphDown -= 0.4f;
     }
