@@ -425,23 +425,36 @@ public class Main extends JFrame {
         // 뉴스 시스템: 처음엔 시작, 메인 메뉴에서 다시 들어오면 이어서 진행
         if (!newsStarted) {
             newsStarted = true;
-            news = new News(new NewsConfig(), items);
-            // 뉴스/실적 창이 뜨면 금리 카운트다운도 멈추고, 닫히면 다시 흐름 (Rate 는 Swing 스레드에서만 다룸)
-            news.setPopupGate(
-                    () -> {
-                        if (!tryOpenPopup()) {
-                            return false;
+            // 뉴스 시스템 시작. 실패하면 조용히 넘어가지 않고 원인을 창으로 보여줌
+            // (예전에 뉴스 시스템이 조용히 실패해서 실적 발표가 --:-- 로만 보이고 원인을 찾기 어려웠음)
+            try {
+                news = new News(new NewsConfig(), items);
+                // 뉴스/실적 창이 뜨면 금리 카운트다운도 멈추고, 닫히면 다시 흐름 (Rate 는 Swing 스레드에서만 다룸)
+                news.setPopupGate(
+                        () -> {
+                            if (!tryOpenPopup()) {
+                                return false;
+                            }
+                            SwingUtilities.invokeLater(rate::hold);
+                            return true;
+                        },
+                        () -> {
+                            closePopup();
+                            SwingUtilities.invokeLater(rate::release);
                         }
-                        SwingUtilities.invokeLater(rate::hold);
-                        return true;
-                    },
-                    () -> {
-                        closePopup();
-                        SwingUtilities.invokeLater(rate::release);
-                    }
-            );
-            news.start(change -> SwingUtilities.invokeLater(() -> applyNewsChange(change)));
-            news.setEarningsSpeed(speed);
+                );
+                news.start(change -> SwingUtilities.invokeLater(() -> applyNewsChange(change)));
+                news.setEarningsSpeed(speed);
+            } catch (Throwable error) {
+                error.printStackTrace(); // 자세한 내용은 콘솔에
+                news = null;
+                // 원인은 첫 줄만 보여줌 (자세한 내용은 콘솔)
+                String reason = String.valueOf(error).split("\n")[0];
+                JOptionPane.showMessageDialog(this,
+                        "뉴스/실적 발표 시스템을 시작하지 못했습니다.\n"
+                                + "프로젝트를 다시 빌드(Clean)한 뒤 실행해 보세요.\n\n원인: " + reason,
+                        "뉴스 시스템 오류", JOptionPane.ERROR_MESSAGE);
+            }
         } else {
             news.resume();
         }
