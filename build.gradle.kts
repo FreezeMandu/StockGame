@@ -31,12 +31,12 @@ tasks.test {
     useJUnitPlatform()
 }
 
-// 실행 진입점: 기본 패키지의 Main 클래스
+// 실행 진입점: Main 패키지의 Main 클래스 (src/main/java/Main/Main.java)
 application {
-    mainClass.set("Main")
+    mainClass.set("Main.Main")
 }
 
-// news/ 폴더를 상대경로로 읽으므로, 어느 IDE에서 실행해도 프로젝트 루트를 작업 디렉터리로 고정
+// 어느 IDE에서 실행해도 프로젝트 루트를 작업 디렉터리로 고정
 tasks.named<JavaExec>("run") {
     workingDir = rootProject.projectDir
 }
