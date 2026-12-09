@@ -15,7 +15,7 @@ import Item.ItemType;
 public class GUI extends JPanel {
 
     // 화면에서 사용하는 컴포넌트
-	private JLabel titleLabel;
+	private JButton rankButton; // 현재 직급 표시 + 누르면 직급 창
     private JLabel selectedNameLabel;
     private JLabel priceLabel;
     private JLabel changeLabel;
@@ -49,14 +49,15 @@ public class GUI extends JPanel {
             IntConsumer buyAction,
             IntConsumer sellAction,
             Runnable shopAction,
-            Consumer<ItemType> itemUseAction
+            Consumer<ItemType> itemUseAction,
+            Runnable rankAction
     ) {
         this.stockSelection = stockSelection;
         setLayout(new BorderLayout(10, 10));
 
         // 화면 패널 생성
         itemBar = new ItemBar(itemUseAction);
-        createTopPanel(stockNames, stockSelection);
+        createTopPanel(rankAction);
         createLeftPanel(buyAction, sellAction);
         createChartPanel();
         createRightPanel(shopAction);
@@ -88,20 +89,26 @@ public class GUI extends JPanel {
     }
 
     // 상단 패널
-    private void createTopPanel(
-            List<String> stockNames,
-            ActionListener stockSelection
-    ) {
+    private void createTopPanel(Runnable rankAction) {
         JPanel topPanel = new JPanel(new BorderLayout(10, 10));
         topPanel.setBorder(
                 BorderFactory.createEmptyBorder(10, 15, 0, 15)
         );
 
-        titleLabel = new JLabel("가상 주식 시장");
-        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 24));
-        
+        // 현재 직급 버튼. 누르면 직급 창(승진까지 남은 금액, 직급 단계)을 띄움
+        // 오른쪽 아래 상점 버튼과 같은 기본 버튼 모양
+        rankButton = new JButton("현재 직급 : -");
+        rankButton.setFont(new Font("SansSerif", Font.BOLD, 20));
+        rankButton.setFocusPainted(false);
+        rankButton.setPreferredSize(new Dimension(260, 44));
+        rankButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        rankButton.setToolTipText("눌러서 직급 현황 보기");
+        rankButton.addActionListener(e -> rankAction.run());
 
-        topPanel.add(titleLabel, BorderLayout.WEST);
+        // 버튼이 위아래로 늘어나지 않게 감쌈 (오른쪽 남은 시간 2줄과 높이 맞춤)
+        JPanel rankWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        rankWrap.add(rankButton);
+        topPanel.add(rankWrap, BorderLayout.WEST);
 
         // 오른쪽 위: 실적 발표 / 금리 변동까지 남은 시간
         earningsTimeLabel = new JLabel();
@@ -314,7 +321,7 @@ public class GUI extends JPanel {
             double totalAsset
 
     ) {
-    	titleLabel.setText("현재 직급 : "+rank);
+    	rankButton.setText("현재 직급 : " + rank + "  ▶");
         selectedNameLabel.setText(name);
 
         priceLabel.setText(
@@ -355,8 +362,8 @@ public class GUI extends JPanel {
     // 승진 목표 금액 갱신
     public void updatePromotionTarget(double targetMoney) {
         targetLabel.setText(
-            "승진 목표 금액 : "
-            + String.format("%,.0f원", targetMoney)
+            "<html>승진 목표 금액<br>"
+            + String.format("%,.0f원", targetMoney) + "</html>"
         );
     }
     
