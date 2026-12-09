@@ -193,6 +193,16 @@ public class Main extends JFrame {
                     }
                 }
             }
+            // 스탯 강화 단계. name 은 StatShop.Stat 이름(BASE, NEWS, RATE, EARNINGS)
+            try (ResultSet rs = stmt.executeQuery("SELECT name, level FROM stats")) {
+                while (rs.next()) {
+                    try {
+                        stats.setLevel(StatShop.Stat.valueOf(rs.getString("name")), rs.getInt("level"));
+                    } catch (IllegalArgumentException e) {
+                        System.err.println("[스탯 테이블] Stat 에 없는 이름 무시: " + rs.getString("name"));
+                    }
+                }
+            }
         } catch (SQLException e) {
             System.err.println("[진행 상황 불러오기 오류] : " + e.getMessage());
         }
@@ -202,7 +212,7 @@ public class Main extends JFrame {
     private void saveGame() {
         try (Connection conn = DriverManager.getConnection(dbUrl("game.db"));
              Statement stmt = conn.createStatement()) {
-            conn.setAutoCommit(false); // player 와 stocks 를 한 번에 저장 (중간 실패 시 둘 다 취소)
+            conn.setAutoCommit(false); // player, stocks, stats 를 한 번에 저장 (중간 실패 시 모두 취소)
             try {
                 stmt.executeUpdate("UPDATE player SET"
                         + " level = " + (rank + 1)
@@ -216,6 +226,11 @@ public class Main extends JFrame {
                         stmt.executeUpdate("INSERT INTO stocks (name, count) VALUES ('"
                                 + stock.name + "', " + stock.ownedShares + ")");
                     }
+                }
+                // 스탯 강화 단계. DB 에 행이 없는 새 스탯이면 행을 만들어 저장
+                for (StatShop.Stat stat : StatShop.Stat.values()) {
+                    stmt.executeUpdate("INSERT INTO stats (name, level) VALUES ('" + stat.name() + "', "
+                            + stats.getLevel(stat) + ") ON CONFLICT(name) DO UPDATE SET level = excluded.level");
                 }
                 conn.commit();
             } catch (SQLException e) {

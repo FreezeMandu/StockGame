@@ -100,6 +100,11 @@ public final class StatShop {
         return levels[stat.ordinal()];
     }
 
+    // 강화 단계를 지정한 값으로 설정 (DB 저장값 불러오기용). 0 ~ MAX_LEVEL 범위로 맞춤
+    public void setLevel(Stat stat, int level) {
+        levels[stat.ordinal()] = Math.max(0, Math.min(level, MAX_LEVEL));
+    }
+
     public boolean isMaxLevel(Stat stat) {
         return getLevel(stat) >= MAX_LEVEL;
     }
