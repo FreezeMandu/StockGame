@@ -25,7 +25,7 @@ public class ItemBar extends JPanel {
     private static final int COLUMNS = 9;   // 한 줄에 놓는 칸 수 (25개면 3줄)
     private static final int SLOT = 30;     // 칸 크기(px)
 
-    private final Consumer<ItemType> onUse; // 우클릭 사용 (Main 이 처리)
+    private final Consumer<ItemType> onUse; // 우클릭 사용 (Main.Main 이 처리)
     private final JPanel grid = new JPanel(new GridLayout(0, COLUMNS, 0, 0));
     private final JLabel emptyLabel = new JLabel("보유한 아이템이 없습니다. 상점에서 뽑아보세요.");
     private final JLabel messageLabel = new JLabel(" ");
@@ -155,7 +155,7 @@ public class ItemBar extends JPanel {
         messageTimer.restart();
     }
 
-    // 보유 목록/사용 여부/남은 시간 다시 그림 (Main 이 자주 부름)
+    // 보유 목록/사용 여부/남은 시간 다시 그림 (Main.Main 이 자주 부름)
     public void refresh() {
         if (inventory == null) return;
         List<ItemType> owned = inventory.getOwned();

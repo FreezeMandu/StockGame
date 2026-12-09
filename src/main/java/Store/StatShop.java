@@ -44,7 +44,7 @@ public final class StatShop {
     };
 
     // ===== 직급별 강화 자금 (원) =====
-    // Main 의 rankNames 순서(사원, 대리, 과장, 차장, 부장)와 같음. 승진할 때마다 이 금액으로 다시 채워짐
+    // Main.Main 의 rankNames 순서(사원, 대리, 과장, 차장, 부장)와 같음. 승진할 때마다 이 금액으로 다시 채워짐
     private static final long[] RANK_FUNDS = {
             500_000,   // 사원
             1_000_000, // 대리
@@ -138,7 +138,7 @@ public final class StatShop {
         setFundsForRank(0);
     }
 
-    // ===== Main 에서 주가 계산할 때 쓰는 값 =====
+    // ===== Main.Main 에서 주가 계산할 때 쓰는 값 =====
 
     // 기본 변동률의 최대값(+)에 더할 값(%p)
     public double getBaseMaxBonus() {
