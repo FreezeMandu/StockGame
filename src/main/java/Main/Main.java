@@ -28,6 +28,7 @@ import Event.Promotion;
 import Event.Rate;
 import GUIPack.GUI;
 import GUIPack.ItemBar;
+import GUIPack.RankDialog;
 import GUIPack.ShopDialog;
 import GUIPack.StartScreen;
 import Item.ItemEffects;
@@ -200,7 +201,8 @@ public class Main extends JFrame {
             this::buyStock,
             this::sellStock,
             this::openShop,
-            this::useItem
+            this::useItem,
+            this::openRank
     );
     gui.getItemBar().bind(inventory, effects);
 
@@ -528,6 +530,20 @@ public class Main extends JFrame {
         );
 
         resumeGame();
+    }
+
+    // 직급 창 열기 (거래 화면 왼쪽 위 직급 버튼): 열려 있는 동안 시장/뉴스/금리/아이템 효과를 멈추고, 닫으면 이어서 진행
+    private void openRank() {
+        // 게임 중이 아닐 때는 실행하지 않음
+        if (!gameStarted) {
+            return;
+        }
+        // 직급별 강화 자금 (StatShop 과 같은 금액)
+        long[] rankFunds = new long[rankNames.length];
+        for (int i = 0; i < rankNames.length; i++) {
+            rankFunds[i] = StatShop.fundsForRank(i);
+        }
+        runPaused(() -> RankDialog.show(this, rankNames, rank, money, copyTarget, copyOver, rankFunds));
     }
 
     // 게임 재개

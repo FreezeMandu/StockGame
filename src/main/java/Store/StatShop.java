@@ -84,6 +84,12 @@ public final class StatShop {
         funds = RANK_FUNDS[index];
     }
 
+    // 직급별로 받는 강화 자금 (직급 창 표시용). 범위를 벗어나면 가장 가까운 직급 금액
+    public static long fundsForRank(int rank) {
+        int index = Math.max(0, Math.min(rank, RANK_FUNDS.length - 1));
+        return RANK_FUNDS[index];
+    }
+
     // 현재 강화 단계 (0 ~ MAX_LEVEL)
     public int getLevel(Stat stat) {
         return levels[stat.ordinal()];
