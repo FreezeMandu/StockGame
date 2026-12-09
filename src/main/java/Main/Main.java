@@ -164,6 +164,69 @@ public class Main extends JFrame {
         return 10000000; // DB를 읽지 못하면 기본값 사용
     }
 
+    // 진행 상황 불러오기 (게임 최초 실행 시 1회). have_money 가 0 이하면 저장 기록이 없는 것으로 보고 새 게임으로 시작
+    private void loadGame() {
+        try (Connection conn = DriverManager.getConnection(dbUrl("game.db"));
+             Statement stmt = conn.createStatement()) {
+            try (ResultSet rs = stmt.executeQuery("SELECT level, cash, have_money FROM player WHERE id = 1")) {
+                if (!rs.next() || rs.getLong("have_money") <= 0) {
+                    return;
+                }
+                // DB level 은 1(사원) ~ 5(부장), rank 는 0 ~ 4
+                rank = Math.max(0, Math.min(rs.getInt("level") - 1, rankNames.length - 1));
+                // 승진할 때마다 2배가 되는 금액들을 직급에 맞게 복원 (checkPromotion 과 같은 규칙)
+                long scale = 1L << rank;
+                copyStart = startMoney * scale;
+                copyTarget = targetMoney * scale;
+                copyOver = overMoney * scale;
+                stats.setFunds(rs.getLong("cash"));
+                money = rs.getLong("have_money");
+            }
+            try (ResultSet rs = stmt.executeQuery("SELECT name, count FROM stocks")) {
+                while (rs.next()) {
+                    for (Stock stock : stocks) {
+                        if (stock.name.equals(rs.getString("name"))) {
+                            stock.ownedShares = Math.max(0, rs.getInt("count"));
+                            // shortcut: 평균 매수가는 저장하지 않아 현재가로 둠, 수익률 표시가 필요하면 칼럼 추가
+                            stock.averageBuyPrice = stock.ownedShares > 0 ? stock.price : 0;
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("[진행 상황 불러오기 오류] : " + e.getMessage());
+        }
+    }
+
+    // 진행 상황 저장 ("메인 메뉴로 나가기&저장"). 실패하면 이전 저장 상태 그대로 유지
+    private void saveGame() {
+        try (Connection conn = DriverManager.getConnection(dbUrl("game.db"));
+             Statement stmt = conn.createStatement()) {
+            conn.setAutoCommit(false); // player 와 stocks 를 한 번에 저장 (중간 실패 시 둘 다 취소)
+            try {
+                stmt.executeUpdate("UPDATE player SET"
+                        + " level = " + (rank + 1)
+                        + ", cash = " + stats.getFunds()
+                        + ", have_money = " + Math.round(money)
+                        + ", total_money = " + Math.round(calculateTotalAsset())
+                        + " WHERE id = 1");
+                stmt.executeUpdate("DELETE FROM stocks");
+                for (Stock stock : stocks) {
+                    if (stock.ownedShares > 0) {
+                        stmt.executeUpdate("INSERT INTO stocks (name, count) VALUES ('"
+                                + stock.name + "', " + stock.ownedShares + ")");
+                    }
+                }
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            System.err.println("[진행 상황 저장 오류] : " + e.getMessage());
+        }
+    }
+
     // 생성자
     public Main() {
 
@@ -175,6 +238,8 @@ public class Main extends JFrame {
         // 스탯 상점. 사원 강화 자금으로 시작
         stats = new StatShop();
         stats.setFundsForRank(rank);
+        // 저장된 진행 상황(직급, 강화 자금, 현금, 보유 주식) 불러오기
+        loadGame();
 
         // 첫 번째 종목 선택
         selectedStock = stocks.get(0);
@@ -500,7 +565,7 @@ public class Main extends JFrame {
         gui.showPauseMenu(
                 this,
                 this::resumeGame,
-                this::showMenu
+                () -> { saveGame(); showMenu(); } // 메인 메뉴로 나가기&저장
         );
     }
 

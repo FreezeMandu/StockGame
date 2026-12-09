@@ -483,7 +483,7 @@ public class GUI extends JPanel {
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JButton resumeButton = new JButton("계속하기");
-        JButton menuButton = new JButton("메인 메뉴로 나가기");
+        JButton menuButton = new JButton("메인 메뉴로 나가기&저장");
 
         resumeButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         menuButton.setAlignmentX(Component.CENTER_ALIGNMENT);
