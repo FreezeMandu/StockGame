@@ -5,7 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-// 뉴스가 알고 있는 종목 목록. 반드시 Main.createStocks() 의 종목(코드, 이름)과 맞춰야 함.
+// 뉴스가 알고 있는 종목 목록. 반드시 Main.Main.createStocks() 의 종목(코드, 이름)과 맞춰야 함.
 // 업종(tags)은 기사에 "전자업계", "금융권" 같은 말이 나왔을 때 어떤 종목들이 영향받는지 정하는 데 씀.
 public final class StockCatalog {
     private final List<StockInfo> stocks;

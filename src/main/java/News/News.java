@@ -5,9 +5,9 @@ import java.util.Random;
 import Item.Item;
 import Item.ItemManager;
 
-// Main 에서 쓰는 뉴스 시스템의 유일한 입구.  (api.txt 규칙: 폴더 이름과 같은 클래스 하나만 Main 에서 쓰기)
+// Main.Main 에서 쓰는 뉴스 시스템의 유일한 입구.  (api.txt 규칙: 폴더 이름과 같은 클래스 하나만 Main.Main 에서 쓰기)
 //
-// 사용법 (Main)
+// 사용법 (Main.Main)
 //   News news = new News();
 //   news.start(change -> ...);   // 게임 시작 때 한 번. change 에 종목별 변동률이 들어옴
 //   news.pause();                // 일시정지 / 메인 메뉴로 나갈 때
@@ -16,7 +16,7 @@ import Item.ItemManager;
 //   news.getEarningsRemainingMillis();  // 실적 발표까지 남은 시간(ms). 카운트다운 표시용
 //   news.resetEarnings();        // 목표 달성으로 게임이 초기화될 때: 실적 발표 시간을 처음으로 되돌림
 //
-// 아이템: 새 아이템 시스템(Item.ItemType, Main.useItem)은 뉴스 확률을 건드리지 않음.
+// 아이템: 새 아이템 시스템(Item.ItemType, Main.Main.useItem)은 뉴스 확률을 건드리지 않음.
 //         news.getItems() 의 ItemManager 는 뉴스 확률/변동률을 바꾸는 아이템을 나중에 넣을 때 쓰는 연결 고리 (지금은 비어 있음)
 public final class News {
     private final NewsService service;

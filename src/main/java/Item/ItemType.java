@@ -1,10 +1,10 @@
 package Item;
 
 // 아이템 목록. 이름, 설명, 효과 문구, 이미지, 종류(1회용/유지)를 한곳에 모아 둠.
-// 실제 효과는 Main 이 처리함 (주가, 돈, 금리, 뉴스 같은 게임 상태가 Main 에 있으므로).
+// 실제 효과는 Main.Main 이 처리함 (주가, 돈, 금리, 뉴스 같은 게임 상태가 Main.Main 에 있으므로).
 //
 // 이미지: 프로젝트 폴더의 image/items/<imageKey>.png
-// 아이템 추가: 여기에 한 줄 추가 + image/items 에 이미지 추가 + Main.useItem() 에 효과 추가
+// 아이템 추가: 여기에 한 줄 추가 + image/items 에 이미지 추가 + Main.Main.useItem() 에 효과 추가
 public enum ItemType {
 
     DOCUMENT("집문서", "최후의 담보.",
